@@ -18,6 +18,7 @@
 #include "dll/job.h"
 #include "dll/log.h"
 #include "dll/memory.h"
+#include "dll/poll.h"
 #include "types/talks.h"
 
 #include <stdarg.h>
@@ -25,6 +26,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <windows.h>
+// clang-format off: timeapi.h needs windows.h first, which alphabetical include sorting breaks
+#include <timeapi.h>
+// clang-format on
 
 
 static const char *const replyNames[] = {"rejected", "overused", "questions*", "positive"};
@@ -129,9 +133,7 @@ static void planAll(void *context) {
 }
 
 // Builds and posts one message, as the quick chat panel does (sub_140EC32B0); frozen.
-static void postMessage(void *context) {
-	TalkPost *post = context;
-	game_initThread();
+static void postMessage(TalkPost *post) {
 	_Alignas(16) uint8_t message[MessageSize] = {0};
 	((MessageCreateFn)game_getFunction(RvaMessageCreate))(
 		message, post->fourcc, &sender, InteractionService
@@ -157,9 +159,34 @@ static void postMessage(void *context) {
 	((MessageFn)game_getFunction(RvaMessageDestroy))(message);
 }
 
+// Posts the batch's messages in order; frozen.
+static void postBatch(void *context) {
+	TalkPostBatch *batch = context;
+	game_initThread();
+	for (size_t i = 0; i < batch->count; ++i) {
+		postMessage(&batch->posts[i]);
+		if (!batch->posts[i].sent) {
+			break;
+		}
+	}
+}
+
+// Posts the batch in one freeze; true if every message was sent.
+static bool sendBatch(TalkPostBatch *batch) {
+	if (freeze_run(postBatch, batch) != FreezeOk) {
+		return false;
+	}
+	for (size_t i = 0; i < batch->count; ++i) {
+		if (!batch->posts[i].sent) {
+			return false;
+		}
+	}
+	return true;
+}
+
 static bool sendMessage(const uint32_t fourcc, const TalkPayload *payload) {
-	TalkPost post = {.fourcc = fourcc, .payload = payload};
-	return freeze_run(postMessage, &post) == FreezeOk && post.sent;
+	TalkPostBatch batch = {.posts = {{.fourcc = fourcc, .payload = payload}}, .count = 1};
+	return sendBatch(&batch);
 }
 
 static void appendPayload(TalkPayload *p, const void *bytes, const size_t size) {
@@ -219,16 +246,19 @@ static void findConversation(void *context) {
 													 : NULL;
 }
 
+static bool hasConversation(void *context) {
+	ConversationSearch *search = context;
+	return freeze_run(findConversation, search) == FreezeOk && search->conversation;
+}
+
 // Waits for the conversation "cehp" starts.
-static uint8_t *awaitConversation(const TalkPlanning *planning, const Talker *talker) {
-	for (int waited = 0; waited < TalkReplyTimeoutMs; waited += TalkReplyPollMs) {
-		Sleep(TalkReplyPollMs);
-		ConversationSearch search = {.planning = planning, .talker = talker};
-		if (freeze_run(findConversation, &search) == FreezeOk && search.conversation) {
-			return search.conversation;
-		}
-	}
-	return NULL;
+static uint8_t *awaitConversation(const TalkPlanning *planning, Talker *talker) {
+	ConversationSearch search = {.planning = planning, .talker = talker};
+	const double started = poll_getMilliseconds();
+	const bool found =
+		poll_waitUntil(hasConversation, &search, TalkReplyTimeoutMs, TalkConversationPollMs);
+	talker->conversationWaitMs = poll_getMilliseconds() - started;
+	return found ? search.conversation : NULL;
 }
 
 // The conversation's lines (begin, end), or false. The game drops the conversation from the
@@ -260,32 +290,46 @@ static ConversationLine readLastLine(const uint8_t *conversation) {
 	return (ConversationLine){0};
 }
 
-// Waits for the player's reply after `before` (the last line when the manager spoke): his first
-// reply line after it (an accepted talk adds a closing line after the reply).
+// The player's first reply line after `before` (an accepted talk adds a closing line after the
+// reply), if it is there yet.
+static bool hasReply(void *context) {
+	const ReplySearch *search = context;
+	uint8_t **lines[2] = {NULL, NULL};
+	if (!readConversationLines(search->conversation, lines)) {
+		return false;
+	}
+	bool after = search->before == NULL;
+	for (uint8_t **l = lines[0]; l < lines[1]; ++l) {
+		uint8_t *pointer = NULL;
+		if (!memory_readPointer(l, 0, &pointer)) {
+			return false;
+		}
+		const ConversationLine line = readLine(pointer);
+		if (!after) {
+			after = pointer == search->before;
+		} else if (line.speaker == search->player) {
+			search->talker->line = line.id;
+			if (trainingTalk_classifyReply(line.id, &search->talker->reply)) {
+				return true;
+			}
+		}
+	}
+	return false;
+}
+
+// Waits for the player's reply after `before` (the last line when the manager spoke).
 static bool awaitReply(const uint8_t *conversation, Talker *talker, const uint8_t *before) {
-	const uint32_t player = getPersonReference(talker->person);
-	for (int waited = 0; waited < TalkReplyTimeoutMs; waited += TalkReplyPollMs) {
-		Sleep(TalkReplyPollMs);
-		uint8_t **lines[2] = {NULL, NULL};
-		if (!readConversationLines(conversation, lines)) {
-			continue;
-		}
-		bool after = before == NULL;
-		for (uint8_t **l = lines[0]; l < lines[1]; ++l) {
-			uint8_t *pointer = NULL;
-			if (!memory_readPointer(l, 0, &pointer)) {
-				break;
-			}
-			const ConversationLine line = readLine(pointer);
-			if (!after) {
-				after = pointer == before;
-			} else if (line.speaker == player) {
-				talker->line = line.id;
-				if (trainingTalk_classifyReply(line.id, &talker->reply)) {
-					return true;
-				}
-			}
-		}
+	ReplySearch search = {
+		.conversation = conversation,
+		.before = before,
+		.talker = talker,
+		.player = getPersonReference(talker->person),
+	};
+	const double started = poll_getMilliseconds();
+	const bool replied = poll_waitUntil(hasReply, &search, TalkReplyTimeoutMs, TalkReplyPollMs);
+	talker->replyWaitMs += poll_getMilliseconds() - started;
+	if (replied) {
+		return true;
 	}
 	log_message(
 		"training_talks: no reply from %s: conversation %p, last player line %u",
@@ -301,7 +345,7 @@ static int16_t getTopicId(const TalkTopic topic) {
 }
 
 // "cehp" as the quick chat sends it when it opens on a topic: the player, the manager, no objects,
-// the topic, flag 1, 0 (captured from the game for praise).
+// the topic, flag 1, 0 (captured from the game for praise); then "idat", in the same freeze.
 static bool startConversation(const TalkPlanning *planning, const Talker *talker) {
 	static const uint8_t noObjects[] = {0xFF, 0xFF};
 	static const uint8_t flags[] = {1, 0, 0};
@@ -310,19 +354,22 @@ static bool startConversation(const TalkPlanning *planning, const Talker *talker
 	appendPayload(&p, noObjects, sizeof noObjects);
 	appendPayload(&p, &topic, sizeof topic);
 	appendPayload(&p, flags, sizeof flags);
-	TalkPost post = {
-		.fourcc = FourccStart,
-		.people = {talker->person, planning->managerPerson},
-		.payload = &p,
+	const TalkPayload opening = buildParticipants(planning, talker);
+	TalkPostBatch batch = {
+		.posts =
+			{
+				{.fourcc = FourccStart, .people = {talker->person, planning->managerPerson}, .payload = &p},
+				{.fourcc = FourccOpen, .payload = &opening},
+			},
+		.count = 2,
 	};
-	return freeze_run(postMessage, &post) == FreezeOk && post.sent;
+	return sendBatch(&batch);
 }
 
 // Starts the chat, greets, says the opener, backs down if the plan says so and ends the chat.
 static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 	const TalkPlan *plan = &talker->plan;
-	const TalkPayload opening = buildParticipants(planning, talker);
-	if (!startConversation(planning, talker) || !sendMessage(FourccOpen, &opening)) {
+	if (!startConversation(planning, talker)) {
 		return TalkOutcomeFailed;
 	}
 	const uint8_t *conversation = awaitConversation(planning, talker);
@@ -357,7 +404,14 @@ static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 	TalkPayload ending = buildParticipants(planning, talker);
 	const int16_t topic = getTopicId(plan->topic);
 	appendPayload(&ending, &topic, sizeof topic);
-	if ((accepted && !sendMessage(FourccClose, &closing)) || !sendMessage(FourccEnd, &ending)) {
+	// "crcs" (after an accepted talk only), then "econ", in one freeze.
+	TalkPostBatch batch = {.posts = {{.fourcc = FourccEnd, .payload = &ending}}, .count = 1};
+	if (accepted) {
+		batch.posts[1] = batch.posts[0];
+		batch.posts[0] = (TalkPost){.fourcc = FourccClose, .payload = &closing};
+		batch.count = 2;
+	}
+	if (!sendBatch(&batch)) {
 		return TalkOutcomeFailed;
 	}
 	return outcome;
@@ -533,9 +587,18 @@ static void holdAll(TalkPlanning *planning, size_t *planned, size_t *replied) {
 			continue;
 		}
 		++*planned;
+		const double started = poll_getMilliseconds();
 		t->outcome = holdTalk(planning, t);
 		*replied += t->outcome == TalkOutcomeReplied;
-		log_message("training_talks: %s: outcome %d, line %u", t->name, (int)t->outcome, t->line);
+		log_message(
+			"training_talks: %s: outcome %d, line %u; %.0f ms (conversation %.0f, replies %.0f)",
+			t->name,
+			(int)t->outcome,
+			t->line,
+			poll_getMilliseconds() - started,
+			t->conversationWaitMs,
+			t->replyWaitMs
+		);
 		if (t->outcome >= TalkOutcomeNoConversation) {
 			break; // the game isn't answering: don't open 70 more chats that hang the same way
 		}
@@ -560,7 +623,17 @@ static void runTalks(const Job *job, TalkPlanning *planning) {
 	initSender();
 	size_t planned = 0;
 	size_t replied = 0;
+	// Windows rounds sleeps up to its timer's period, 15.6 ms by default: too coarse for the polls
+	// and for freeze_run's 1 ms retries.
+	const bool fineTimer = timeBeginPeriod(TalkTimerResolutionMs) == TIMERR_NOERROR;
+	const double started = poll_getMilliseconds();
 	holdAll(planning, &planned, &replied);
+	log_message(
+		"training_talks: held %zu talks in %.0f ms", planned, poll_getMilliseconds() - started
+	);
+	if (fineTimer) {
+		timeEndPeriod(TalkTimerResolutionMs);
+	}
 	ByteBuffer text = {0};
 	if (!formatTable(planning, &text)) {
 		job_writeResult("error: out of memory writing the table");

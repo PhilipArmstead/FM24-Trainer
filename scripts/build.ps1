@@ -33,7 +33,7 @@ if ($Mode -eq 'release') {
 	$dllRelease = @('-Wl,--exclude-all-symbols')
 }
 Invoke-Native 'clang' ($flags + (Get-Sources @('src\dll')) + $common +
-	@('-shared', '-static', '-o', $dll) + $release + $dllRelease)
+	@('-shared', '-static', '-o', $dll, '-lwinmm') + $release + $dllRelease)
 # Older versions' DLLs are never embedded again.
 Get-ChildItem -Path $objDir -Filter 'fm24-trainer-*.dll' |
 	Where-Object { $_.Name -ne $dllName } |

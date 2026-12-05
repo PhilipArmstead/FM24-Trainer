@@ -22,6 +22,9 @@ typedef struct Talker {
 	TalkOutcome outcome;
 	TalkReply reply;
 	unsigned line; // the last reply line
+	// How long holding the talk waited for the conversation and the replies (milliseconds).
+	double conversationWaitMs;
+	double replyWaitMs;
 } Talker;
 
 typedef struct TalkPlanning {
@@ -45,12 +48,26 @@ typedef struct TalkPost {
 	bool sent;
 } TalkPost;
 
+// Messages posted in order within one freeze; posting stops at the first that fails.
+typedef struct TalkPostBatch {
+	TalkPost posts[TalkPostsPerBatch];
+	size_t count;
+} TalkPostBatch;
+
 // A lookup of a player's conversation (frozen).
 typedef struct ConversationSearch {
 	const TalkPlanning *planning;
 	const Talker *talker;
 	uint8_t *conversation; // NULL if there is none
 } ConversationSearch;
+
+// A wait for the player's reply after efore (the last line when the manager spoke).
+typedef struct ReplySearch {
+	const uint8_t *conversation;
+	const uint8_t *before;
+	Talker *talker;
+	uint32_t player; // the player's reference, as lines name their speaker
+} ReplySearch;
 
 typedef struct ConversationLine {
 	uint8_t *line; // the line, or NULL

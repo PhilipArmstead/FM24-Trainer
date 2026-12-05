@@ -15,7 +15,12 @@ typedef enum TalkOutcome {
 
 enum TalkMessage {
 	TalkReplyTimeoutMs = 10000,
-	TalkReplyPollMs = 100,
+	// Each conversation lookup pauses the game, so it is polled less often than the reply, which is
+	// only read. The game handles the messages in between.
+	TalkConversationPollMs = 10,
+	TalkReplyPollMs = 5,
+	TalkTimerResolutionMs = 1, // while talks are held, so the polls' and freeze's sleeps are short
+	TalkPostsPerBatch = 2,
 	TalkPayloadSize = 32,
 	TalkSenderSlots = 64,
 	TalkSenderFieldsSize = 256,

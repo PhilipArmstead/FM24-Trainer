@@ -21,7 +21,7 @@ $Defines = @(
 	'-DUNICODE', '-D_UNICODE', '-DWIN32_LEAN_AND_MEAN', '-DWINVER=0x0A00', '-D_WIN32_WINNT=0x0A00'
 )
 # Windows libraries the trainer and the tests link.
-$Libraries = @('-luser32', '-lgdi32', '-lshell32', '-lole32', '-luuid')
+$Libraries = @('-luser32', '-lgdi32', '-lshell32', '-lole32', '-luuid', '-lwinmm')
 
 # The compiler flags and DEBUG value of a build mode; exits with a usage message for an unknown one.
 function Get-BuildMode([string]$Mode, [string]$Script) {

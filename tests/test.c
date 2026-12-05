@@ -68,6 +68,7 @@ static void registerTests(void) {
 	memoryTest_register();
 	gameTest_register();
 	freezeTest_register();
+	pollTest_register();
 	// The trainer's.
 	embeddedTest_register();
 	clientTest_register();
