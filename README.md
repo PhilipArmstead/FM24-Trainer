@@ -21,7 +21,7 @@ either differs.
 
 You will need MSYS2's CLANG64 environment, with these packages:
 
-`pacman -S git mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-clang-tools-extra mingw-w64-clang-x86_64-cmake mingw-w64-clang-x86_64-ninja mingw-w64-clang-x86_64-pkgconf`
+`pacman -S git mingw-w64-clang-x86_64-clang mingw-w64-clang-x86_64-clang-tools-extra`
 
 The scripts expect it at `C:\msys64` and run in Windows PowerShell 5.1 or
 PowerShell 7. CLANG64 has no clang-tidy, so `tidy.ps1` uses the first one on
