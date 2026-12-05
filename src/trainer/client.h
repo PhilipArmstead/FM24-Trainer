@@ -1,0 +1,32 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Submitting jobs to the injected DLL (see defines/protocol.h).
+#pragma once
+
+#include "types/buffer.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <wchar.h>
+
+
+// Sends the job to the DLL serving `pipeName` and waits at most `timeoutMs` in all (including any
+// wait for another trainer's job) for its one-line result, which goes to `reply`. Injects the DLL
+// first if no DLL of this version is loaded in fm.exe yet. On failure, `reply` holds "error: " and
+// why.
+void client_submit(
+	const wchar_t *pipeName,
+	const char *job,
+	unsigned timeoutMs,
+	char *reply,
+	size_t replySize
+);
+
+// True if a result line reports success.
+bool client_hasSucceeded(const char *reply);
+
+// Holds the training talks with every player of the manager's club, injecting the DLL if needed.
+// `out` gets the result line and, if the DLL wrote one, a blank line and the talk table.
+// Returns false only if memory runs out.
+bool client_holdTrainingTalks(ByteBuffer *out);

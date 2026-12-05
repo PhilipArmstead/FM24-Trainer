@@ -1,0 +1,15 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#pragma once
+
+#include "enums/job.h"
+#include "enums/protocol.h"
+
+#include <wchar.h>
+
+
+typedef struct Job {
+	JobCommand command;
+	wchar_t output[ProtocolPathLength]; // the full path of the file the job writes its table to
+} Job;

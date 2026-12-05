@@ -1,0 +1,30 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// Read access to the game's database objects (people, contracts, teams); offsets are in
+// enums/game.h. All reads are fault-tolerant (see memory.h).
+#pragma once
+
+#include "types/database.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+
+bool database_loadPeople(PeopleIndex *index);
+void database_freePeople(PeopleIndex *index);
+
+// The first human manager's complete object (the evaluator of training talks takes it), and his
+// team in `team`; NULL if there is none.
+uint8_t *database_findHumanManager(uint8_t **team);
+
+// The same manager as the person in the people list (the game's references point at it).
+uint8_t *database_findHumanPerson(void);
+
+// The player record (db::ACTUAL_PLAYER or db::ACTUAL_PLAYER_AND_NON_PLAYER) that `person` is part
+// of, found through the object's RTTI, or NULL if the person is not a player.
+uint8_t *database_findPlayerRecord(const uint8_t *person);
+
+// "Forename Surname"; returns false if the names cannot be read.
+bool database_getPersonName(const uint8_t *person, char *out, size_t size);

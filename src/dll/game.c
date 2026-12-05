@@ -1,0 +1,137 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "dll/game.h"
+
+#include "defines/game.h"
+#include "dll/log.h"
+
+#include <string.h>
+#include <windows.h>
+
+
+// The first bytes of every function the DLL calls, read from the Steam build. A mismatch means a
+// different game build, or a software breakpoint (0xCC) planted by a debugger.
+static const Signature signatures[] = {
+	SIGNATURE(RvaTlsOnDemandInit, "tls_on_demand_init", "\x45\x33\xC0\x33\xC9\x41\x8D\x50\x02"),
+	SIGNATURE_THUNK(RvaTalkBaseAccept, "talk_base_accept", "\x41\x56\x56\x57\x55\x53\x48\x83\xEC"),
+	SIGNATURE_THUNK(RvaTalkBaseResist, "talk_base_resist", "\x41\x57\x41\x56\x56\x57\x55\x53\x48"),
+	SIGNATURE(
+		RvaTrainingRatingFloat,
+		"training_rating_float",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56"
+	),
+	SIGNATURE(RvaTalkTopicCount, "talk_topic_count", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
+	SIGNATURE(RvaTalkGestureTone, "talk_gesture_tone", "\x56\x57\x55\x53\x48\x83\xEC\x38\x31"),
+	SIGNATURE(RvaTalkOffered, "talk_offered", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
+	SIGNATURE(RvaMessageCreate, "message_create", "\x56\x57\x55\x53\x48\x83\xEC\x48\x44"),
+	SIGNATURE_THUNK(RvaMessagePost, "message_post", "\x56\x48\x83\xEC\x30\x48\x89\xCE\x48"),
+	SIGNATURE(RvaMessageDestroy, "message_destroy", "\x56\x48\x83\xEC\x20\x48\x89\xCE\x48"),
+	SIGNATURE_THUNK(RvaConversationFind, "conversation_find", "\x41\x57\x41\x56\x41\x54\x56\x57\x55"),
+	SIGNATURE(RvaPersonWrite, "person_write", "\x56\x57\x53\x48\x81\xEC\x80\x00\x00"),
+};
+
+static uint8_t *base;
+
+static bool checkTimestamp(void);
+static bool checkSignatures(void);
+
+bool game_init(void) {
+	base = (uint8_t *)GetModuleHandleW(L"fm.exe");
+	if (!base) {
+		log_message("not loaded into fm.exe");
+		return false;
+	}
+	log_message("loaded into fm.exe at %p", (void *)base);
+	return checkTimestamp() && checkSignatures();
+}
+
+uint32_t game_getTimestamp(void) {
+	const IMAGE_DOS_HEADER *dos = (const IMAGE_DOS_HEADER *)base;
+	const IMAGE_NT_HEADERS64 *nt = (const IMAGE_NT_HEADERS64 *)(base + dos->e_lfanew);
+	return nt->FileHeader.TimeDateStamp;
+}
+
+void *game_getAddress(const uint32_t rva) {
+	return base + rva;
+}
+
+VoidFn game_getFunctionAt(const void *address) {
+	// ISO C has no object-to-function pointer conversion; copying the representation is the
+	// portable way to do what every Windows compiler supports.
+	VoidFn function = NULL;
+	memcpy(&function, &address, sizeof function);
+	return function;
+}
+
+VoidFn game_getFunction(const uint32_t rva) {
+	return game_getFunctionAt(game_getAddress(rva));
+}
+
+uint32_t game_getRva(const void *address) {
+	const uintptr_t value = (uintptr_t)address;
+	const uintptr_t start = (uintptr_t)base;
+	if (value <= start || value >= start + GameImageSpan) {
+		return 0;
+	}
+	return (uint32_t)(value - start);
+}
+
+void game_initThread(void) {
+	uint8_t **slots = NULL;
+	memcpy(&slots, (const uint8_t *)NtCurrentTeb() + TebTlsPointer, sizeof slots);
+	const uint32_t index = *(const uint32_t *)game_getAddress(RvaTlsIndex);
+	const uint8_t *tls = slots[index];
+	if (tls[TlsInitFlag] == 0) {
+		// What the game does on first use: run this thread's thread_local constructors.
+		game_getFunction(RvaTlsOnDemandInit)();
+	}
+}
+
+static bool checkTimestamp(void) {
+	const uint32_t timestamp = game_getTimestamp();
+	if (timestamp == GameTimestampSteam) {
+		log_message("fm.exe build %u (Steam)", (unsigned)timestamp);
+		return true;
+	}
+	if (timestamp == GameTimestampEpic) {
+		log_message("fm.exe build %u (Epic Games)", (unsigned)timestamp);
+		return true;
+	}
+	log_message(
+		"refusing: fm.exe timestamp %u, expected %d (Steam) or %d (Epic Games)",
+		(unsigned)timestamp,
+		GameTimestampSteam,
+		GameTimestampEpic
+	);
+	return false;
+}
+
+static bool checkSignatures(void) {
+	for (size_t i = 0; i < sizeof signatures / sizeof signatures[0]; ++i) {
+		const Signature *signature = &signatures[i];
+		const uint8_t *code = game_getAddress(signature->rva);
+		if (signature->thunk) {
+			if (code[0] != JmpRel32) {
+				log_message(
+					"refusing: %s at fm.exe+0x%x is not a jmp thunk (software breakpoint?)",
+					signature->name,
+					signature->rva
+				);
+				return false;
+			}
+			int32_t displacement = 0;
+			memcpy(&displacement, code + 1, sizeof displacement);
+			code += JmpRel32Length + displacement;
+		}
+		if (memcmp(code, signature->bytes, signature->length) != 0) {
+			log_message(
+				"refusing: prologue of %s at fm.exe+0x%x does not match (software breakpoint?)",
+				signature->name,
+				game_getRva(code)
+			);
+			return false;
+		}
+	}
+	return true;
+}

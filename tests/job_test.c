@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "dll/job.h"
+#include "test.h"
+
+#include <stdio.h>
+#include <string.h>
+#include <wchar.h>
+
+
+// job_parse modifies its text, so each case parses a fresh copy.
+static bool parseJob(const char *text, Job *job) {
+	char copy[512];
+	(void)snprintf(copy, sizeof copy, "%s", text);
+	return job_parse(copy, job);
+}
+
+TEST(job_parses_a_training_talks_job) {
+	Job job;
+	ASSERT_BOOL_EQ(
+		parseJob("command=training_talks\r\noutput=C:\\temp\\t\xC3\xA9.txt\n", &job), true
+	);
+	ASSERT_INT_EQ((int)job.command, JobTrainingTalks);
+	ASSERT_BOOL_EQ(wcscmp(job.output, L"C:\\temp\\t\u00E9.txt") == 0, true);
+	// Any order, blank lines allowed.
+	ASSERT_BOOL_EQ(parseJob("output=C:\\x.txt\n\ncommand=training_talks", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobTrainingTalks);
+}
+
+TEST(job_rejects_malformed_jobs) {
+	Job job;
+	ASSERT_BOOL_EQ(parseJob("", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=training_talks\n", &job), false); // no output
+	ASSERT_BOOL_EQ(parseJob("output=C:\\x.txt\n", &job), false);       // no command
+	ASSERT_BOOL_EQ(parseJob("command=format_c\noutput=C:\\x\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=training_talks\noutput=\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=training_talks\noutput=C:\\x\nteam=1\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=training_talks\noutput=C:\\x\njunk\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=training_talks\noutput=C:\\\xFF\n", &job), false); // not UTF-8
+}
+
+TEST(job_result_is_taken_once) {
+	job_writeResult("ok: %d players", 3);
+	ASSERT_BOOL_EQ(strcmp(job_takeResult(), "ok: 3 players") == 0, true);
+	ASSERT_BOOL_EQ(strcmp(job_takeResult(), "") == 0, true);
+}
+
+void jobTest_register(void) {
+	test_run("job parses a training talks job", test_job_parses_a_training_talks_job);
+	test_run("job rejects malformed jobs", test_job_rejects_malformed_jobs);
+	test_run("job result is taken once", test_job_result_is_taken_once);
+}

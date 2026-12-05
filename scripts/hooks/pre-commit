@@ -1,0 +1,6 @@
+#!/bin/sh
+
+# Git runs hooks through its own sh, so this only hands over to pre-commit.ps1.
+# Enable once per clone with: git config core.hooksPath scripts/hooks
+
+exec powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$(dirname "$0")/pre-commit.ps1" "$@"

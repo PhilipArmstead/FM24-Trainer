@@ -1,0 +1,72 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The signatures of the game functions the DLL calls (see enums/game.h for their RVAs).
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+
+typedef void (*VoidFn)(void);
+
+// The first bytes of a game function, checked before anything calls it.
+typedef struct Signature {
+	const char *name;
+	const char *bytes;
+	size_t length;
+	uint32_t rva;
+	bool thunk; // rva is a `jmp rel32` thunk; bytes are the prologue of its target
+} Signature;
+
+// Training talks (RvaTalk*).
+typedef int (*TalkBaseFn)(uint8_t *player, uint8_t *manager, char one);
+typedef float (*TrainingRatingFloatFn)(
+	uint8_t *trainingManager,
+	uint8_t *player,
+	int64_t zero1,
+	int *null,
+	int64_t zero2,
+	int64_t zero3
+);
+typedef int16_t (*TalkTopicCountFn)(
+	uint8_t *manager,
+	uint8_t *player,
+	int16_t topic,
+	unsigned days,
+	int16_t zero
+);
+typedef int8_t (*TalkGestureToneFn)(
+	uint8_t *player,
+	unsigned gesture,
+	uint8_t *manager,
+	unsigned zero
+);
+typedef bool (*TalkOfferedFn)(
+	void *interactionManager,
+	uint32_t topic,
+	uint8_t *managerPerson,
+	uint8_t *playerPerson,
+	void *zero1,
+	void *zero2,
+	void *zero3,
+	int16_t zero4,
+	char zero5
+);
+typedef char (*PersonalityGetterFn)(uint8_t *person);
+
+// Quick chat messages (RvaMessage*) and conversations (RvaConversationFind).
+typedef void *(*MessageCreateFn)(uint8_t *message, uint32_t fourcc, void *sender, int service);
+typedef void (*MessageFn)(uint8_t *message);
+typedef void (*MessageWriteFn)(void *stream, const void *bytes, int64_t size);
+typedef uint8_t *(*ConversationFindFn)(
+	uint8_t *interaction,
+	int kind,
+	uint32_t uniqueId,
+	int slot,
+	int minusOne,
+	char zero
+);
+typedef uint8_t *(*InteractionFn)(uint8_t *person);
+typedef bool (*PersonWriteFn)(uint8_t *person, uint8_t *output, void *zero);
