@@ -37,6 +37,28 @@ the training talk the game is predicted to accept, as the quick chat on the
 training screen would hold it. The table shows each player's talk and how they
 replied. Players the game offers no talk to right now are skipped.
 
+Tick **Perfect youth intake** to give every club a human manages a perfect
+youth intake. Other clubs' intakes are unchanged. Each such club gets:
+
+- as many intake players as the game allows (25, minus any candidates it
+  already holds);
+- the best quality tier for every player, with PA 170–200 and the best CA the
+  game would give for that PA;
+- 20 in every personality attribute (Controversy 1), Determination,
+  Consistency, Important Matches and Versatility 20, and Injury Proneness and
+  Dirtiness 1. Neither the head of youth development nor nationality can change
+  these;
+- the hidden "late developer" mark: growth runs 1–4 years later (set by the
+  player's id), with a one-off chance of a late jump from age 26. The head of
+  youth development rates late developers on current ability, so the intake
+  shows them at about 2 stars of potential;
+- every attribute shaped by the best multiplier any archetype has;
+- a 5-star preview graded A, showing the exact player count.
+
+Tick it before your club's preview day, about three months before the intake:
+the number of players and their tier are fixed then. It patches the game's code
+until you untick it or the game exits. Tick it again after changing club.
+
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding
 the game while the DLL loads makes the trainer time out.

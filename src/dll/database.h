@@ -26,5 +26,9 @@ uint8_t *database_findHumanPerson(void);
 // of, found through the object's RTTI, or NULL if the person is not a player.
 uint8_t *database_findPlayerRecord(const uint8_t *person);
 
+// The unique IDs of the clubs every employed human manager works for (at most `capacity`); the
+// count.
+size_t database_findHumanClubIds(uint32_t *ids, size_t capacity);
+
 // "Forename Surname"; returns false if the names cannot be read.
 bool database_getPersonName(const uint8_t *person, char *out, size_t size);

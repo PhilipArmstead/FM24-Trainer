@@ -30,3 +30,7 @@ bool client_hasSucceeded(const char *reply);
 // `out` gets the result line and, if the DLL wrote one, a blank line and the talk table.
 // Returns false only if memory runs out.
 bool client_holdTrainingTalks(ByteBuffer *out);
+
+// Turns the perfect youth intake on or off, injecting the DLL if needed; the result line goes to
+// `reply`.
+void client_setPerfectIntake(bool enabled, char *reply, size_t size);

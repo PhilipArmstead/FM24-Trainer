@@ -3,10 +3,12 @@
 #include "trainer/window.h"
 
 #include "common/buffer.h"
+#include "enums/protocol.h"
 #include "enums/window.h"
 #include "trainer/client.h"
 
 #include <limits.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -15,11 +17,21 @@ static const wchar_t className[] = L"Fm24TrainerWindow";
 static const wchar_t introduction[] =
 	L"Load a save and keep the game idle (not processing), then click Hold training talks.\r\n\r\n"
 	L"The trainer loads its DLL into fm.exe and gives every player of your club the training talk "
-	L"the game is predicted to accept, as the quick chat on the training screen would.";
+	L"the game is predicted to accept, as the quick chat on the training screen would.\r\n\r\n"
+	L"Perfect youth intake: while it is ticked, every club a human manages gets the most youth "
+	L"intake players the game allows, all of the best quality tier, with PA 170-200, the best CA "
+	L"for it, the best personality and hidden attributes, the late developer mark (the head of youth "
+	L"development then rates them on current ability) and a 5-star preview. Tick it before your "
+	L"club's preview day (about three months before the intake): the number of players and their "
+	L"tier are fixed then. It lasts until you untick it or the game exits; tick it again after "
+	L"changing club.";
 
 // The text runTalks hands to the window, or NULL. One job runs at a time (the button is disabled
 // meanwhile), and posting WindowTalksDone orders the write before the window reads it.
 static wchar_t *finishedText;
+// The same for the perfect intake switch (the checkbox is disabled meanwhile).
+static bool intakeRequested;
+static char intakeReply[ProtocolResultLength];
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void createControls(HWND window);
@@ -27,6 +39,9 @@ static void layOutControls(HWND window);
 static void startTalks(HWND window);
 static DWORD WINAPI runTalks(LPVOID parameter);
 static void showResult(HWND window, wchar_t *text);
+static void startIntake(HWND window);
+static DWORD WINAPI runIntake(LPVOID parameter);
+static void showIntakeResult(HWND window);
 
 int window_run(HINSTANCE instance, const int show) {
 	const WNDCLASSW windowClass = {
@@ -93,12 +108,15 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WM_COMMAND:
 			if (LOWORD(wParam) == WindowTalksButton && HIWORD(wParam) == BN_CLICKED) {
 				startTalks(window);
+			} else if (LOWORD(wParam) == WindowIntakeCheckbox && HIWORD(wParam) == BN_CLICKED) {
+				startIntake(window);
 			}
 			return 0;
 		case WindowTalksDone:
 			showResult(window, finishedText);
 			finishedText = NULL;
 			return 0;
+		case WindowIntakeDone: showIntakeResult(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -131,6 +149,7 @@ static HWND createControl(
 
 static void createControls(HWND window) {
 	createControl(window, L"BUTTON", L"Hold training talks", BS_PUSHBUTTON, WindowTalksButton);
+	createControl(window, L"BUTTON", L"Perfect youth intake", BS_AUTOCHECKBOX, WindowIntakeCheckbox);
 	createControl(window, L"STATIC", L"", SS_LEFTNOWORDWRAP, WindowStatusLabel);
 	HWND results = createControl(
 		window,
@@ -166,12 +185,21 @@ static void layOutControls(HWND window) {
 	RECT area;
 	GetClientRect(window, &area);
 	const int top = WindowMargin * 2 + WindowButtonHeight;
-	const int statusLeft = WindowMargin * 2 + WindowButtonWidth;
+	const int checkboxLeft = WindowMargin * 2 + WindowButtonWidth;
+	const int statusLeft = checkboxLeft + WindowCheckboxWidth + WindowMargin;
 	MoveWindow(
 		GetDlgItem(window, WindowTalksButton),
 		WindowMargin,
 		WindowMargin,
 		WindowButtonWidth,
+		WindowButtonHeight,
+		TRUE
+	);
+	MoveWindow(
+		GetDlgItem(window, WindowIntakeCheckbox),
+		checkboxLeft,
+		WindowMargin,
+		WindowCheckboxWidth,
 		WindowButtonHeight,
 		TRUE
 	);
@@ -233,4 +261,40 @@ static void showResult(HWND window, wchar_t *text) {
 		free(text);
 	}
 	EnableWindow(GetDlgItem(window, WindowTalksButton), TRUE);
+}
+
+static void startIntake(HWND window) {
+	HWND checkbox = GetDlgItem(window, WindowIntakeCheckbox);
+	intakeRequested = IsDlgButtonChecked(window, WindowIntakeCheckbox) == BST_CHECKED;
+	EnableWindow(checkbox, FALSE);
+	SetDlgItemTextW(
+		window,
+		WindowStatusLabel,
+		intakeRequested ? L"Turning the perfect youth intake on; keep the game idle..."
+										: L"Turning the perfect youth intake off; keep the game idle..."
+	);
+	HANDLE thread = CreateThread(NULL, 0, runIntake, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(intakeReply, sizeof intakeReply, "error: cannot start the switch");
+		showIntakeResult(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runIntake(LPVOID parameter) {
+	client_setPerfectIntake(intakeRequested, intakeReply, sizeof intakeReply);
+	(void)PostMessageW(parameter, WindowIntakeDone, 0, 0);
+	return 0;
+}
+
+// Shows the switch's result; a failed switch puts the checkbox back.
+static void showIntakeResult(HWND window) {
+	wchar_t *text = window_convertToDisplayText(intakeReply);
+	SetDlgItemTextW(window, WindowStatusLabel, text ? text : L"error: out of memory");
+	free(text);
+	if (!client_hasSucceeded(intakeReply)) {
+		CheckDlgButton(window, WindowIntakeCheckbox, intakeRequested ? BST_UNCHECKED : BST_CHECKED);
+	}
+	EnableWindow(GetDlgItem(window, WindowIntakeCheckbox), TRUE);
 }

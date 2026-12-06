@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Jobs submitted by the trainer: a message of key=value lines, and a one-line result (see
-// defines/protocol.h). A job is "command=training_talks" and "output=<full path>", in any order.
+// defines/protocol.h). A job is "command=training_talks" and "output=<full path>", or
+// "command=perfect_intake" and "enabled=1" or "enabled=0", in any order.
 #pragma once
 
 #include "types/job.h"
@@ -21,3 +22,4 @@ const char *job_takeResult(void);
 
 // The job implementations (job_*.c); each reports through job_writeResult and the log.
 void job_holdTrainingTalks(const Job *job);
+void job_setPerfectIntake(const Job *job);

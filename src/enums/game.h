@@ -41,6 +41,28 @@ enum GameFunction {
 	// Writes a person to a message's output (person, &MessageOutput slot, 0); returns false on a
 	// failed write.
 	RvaPersonWrite = 0x2409A00,
+	// Youth intake (knowledge base: "FM24 Youth Intake — Reverse Engineering Notes"). Generates a
+	// newgen's CA and PA from his template (regeneration manager, player, template, record, flag).
+	RvaYouthGenerate = 0x361FB60,
+	// Builds a club's intake preview (regeneration manager, club, preview).
+	RvaYouthPreview = 0x361B6D0,
+	// After the head of youth development's pull, rerolls a new player's Professionalism, Ambition
+	// and Determination (the player's person, vbase slot 4).
+	RvaYouthPersonalityDrift = 0x2435270,
+	// REGENERATION_MANAGER vtable +32: picks an archetype and copies its 69 multipliers (manager,
+	// HoYD category, player, multipliers, category matched, role mask).
+	RvaArchetypeChoose = 0x3637DE0,
+	// The calls the cheat redirects.
+	RvaYouthGenerateCallIntake = 0x36241DE,    // in player creation sub_143623630
+	RvaYouthGenerateCallPreview = 0x361BECA,   // in the preview, for each temporary player
+	RvaYouthDriftCall = 0x3625133,             // in player creation, after the HoYD's pull
+	RvaYouthPreviewCallClubScreen = 0x2E6EC52, // the club screen's "CNGr" handler
+	RvaYouthPreviewCallNews = 0x3616252,       // preview day's news item
+	RvaYouthPreviewCallOther = 0x3FD0F9A,
+	// In the per-club intake sub_1436162F0: `cmp bx/si, 25; mov edx/r15d, 25; cmovl` caps the number
+	// of templates at 25 before the existing ones are subtracted. The club is at [rbp+0x298].
+	RvaYouthCountCapA = 0x3618D9C, // the youth-squad-limited path; the count ends in edx
+	RvaYouthCountCapB = 0x361ABAA, // the reputation path; the count ends in r15d
 };
 
 // Game data.
@@ -51,6 +73,9 @@ enum GameData {
 	RvaPeopleList = 0x642ED38,           // [p] + PeopleListHolder -> {start, end}
 	RvaTlsIndex = 0x638EEC0,             // fm.exe's _tls_index
 	RvaTrainingManager = 0x63651C8,      // [p]
+	RvaRegenerationManager = 0x637C8B8,  // [p]
+	RvaArchetypeChooseSlot = 0x5AF9A28,  // REGENERATION_MANAGER vtable (0x5AF9A08) +32
+	RvaNullDate = 0x5A4C04C,             // "today" for a person's age getter
 };
 
 // Database layouts.
@@ -66,6 +91,28 @@ enum DatabaseLayout {
 	PeopleListHolder = 0x80,
 	RttiLocatorSignature = 1, // a complete object locator's first u32 on x64
 	RttiTypeDescriptorName = 0x10,
+};
+
+// Youth intake objects. A player record's person is a virtual base, as in TalkLayout.
+enum YouthLayout {
+	ClubUniqueId = 0x0C,
+	TemplateClub = 16,                 // pointer
+	TemplateType = 51,                 // u8: quality tier, 1 is the best
+	PlayerCurrentAbility = 0x200,      // i16, 0-200
+	PlayerPotentialAbility = 0x202,    // i16, 0-200
+	PlayerAttributes = 0x208,          // 69 u8: 15 positions (1-20), then 54 attributes (x5)
+	PlayerHighestCurrentAbility = 605, // u8
+	PlayerHighestPotentialAbility = 606,
+	PlayerDevelopmentFlags = 446, // u8: 0x40 late developer (growth runs id % 4 + 1 years late)
+	PersonPersonality = 80,       // 8 u8 at vbase slot 8: adaptability ... controversy
+	PersonVfAge = 408,            // char (person at vbase slot 4, const int *date)
+	RegenArchetypes = 144,        // vector<record *>: {start, end}
+	ArchetypeMultipliers = 16,    // 69 floats
+	PreviewGrades = 48,           // vector of {u8 group, u8 grade}: {start, end}
+	PreviewWeakGroups = 104,      // vector: {start, end}
+	PreviewRating = 148,          // u8, 11-20 (20 = 5 stars)
+	PreviewCountLow = 149,        // u8: the count shown is low-high
+	PreviewCountHigh = 150,
 };
 
 // fm.exe's per-thread storage.
@@ -109,4 +156,8 @@ enum GameCheck {
 	GameImageSpan = 0x1E000000, // generous upper bound on fm.exe's mapped size
 	JmpRel32 = 0xE9,
 	JmpRel32Length = 5,
+	CallRel32 = 0xE8,
+	CallRel32Length = 5,
+	GameAllocationStep = 0x10000, // VirtualAlloc's granularity
+	GameNearRange = 0x70000000,   // how far below fm.exe game_allocateNear looks (rel32 reach)
 };

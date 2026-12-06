@@ -9,6 +9,7 @@ enum WindowControl {
 	WindowTalksButton = 1,
 	WindowStatusLabel,
 	WindowResultsBox,
+	WindowIntakeCheckbox,
 };
 
 enum WindowLayout {
@@ -17,9 +18,12 @@ enum WindowLayout {
 	WindowMargin = 8,
 	WindowButtonWidth = 180,
 	WindowButtonHeight = 28,
+	WindowCheckboxWidth = 170,
 	WindowFontHeight = -13, // Consolas at 10 pt on a 96 dpi screen
 };
 
 enum WindowMessage {
 	WindowTalksDone = WM_APP + 1, // the talks have finished: their text is in window.c's finishedText
+	WindowIntakeDone, // the perfect intake switch has finished: its result is in window.c's
+										// intakeReply
 };

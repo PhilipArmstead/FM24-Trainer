@@ -69,4 +69,24 @@ typedef uint8_t *(*ConversationFindFn)(
 	char zero
 );
 typedef uint8_t *(*InteractionFn)(uint8_t *person);
+
+// Youth intake (RvaYouth*, RvaArchetypeChoose).
+typedef char (*YouthGenerateFn)(
+	void *manager,
+	uint8_t *player,
+	uint8_t *youthTemplate,
+	void *record,
+	char flag
+);
+typedef uint64_t (*YouthPreviewFn)(void *manager, uint8_t *club, uint8_t *preview);
+typedef void (*PersonalityDriftFn)(uint8_t *person);
+typedef uint64_t (*ArchetypeChooseFn)(
+	void *manager,
+	uint64_t category,
+	void *player,
+	float *multipliers,
+	bool *matched,
+	uint64_t *roleMask
+);
+typedef char (*PersonAgeFn)(uint8_t *person, const int32_t *date);
 typedef bool (*PersonWriteFn)(uint8_t *person, uint8_t *output, void *zero);

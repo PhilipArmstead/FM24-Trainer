@@ -29,6 +29,14 @@ static const Signature signatures[] = {
 	SIGNATURE(RvaMessageDestroy, "message_destroy", "\x56\x48\x83\xEC\x20\x48\x89\xCE\x48"),
 	SIGNATURE_THUNK(RvaConversationFind, "conversation_find", "\x41\x57\x41\x56\x41\x54\x56\x57\x55"),
 	SIGNATURE(RvaPersonWrite, "person_write", "\x56\x57\x53\x48\x81\xEC\x80\x00\x00"),
+	SIGNATURE(RvaYouthGenerate, "youth_generate", "\x41\x57\x41\x56\x41\x55\x41\x54\x56"),
+	SIGNATURE(RvaYouthPreview, "youth_preview", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
+	SIGNATURE(
+		RvaYouthPersonalityDrift,
+		"youth_personality_drift",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56"
+	),
+	SIGNATURE(RvaArchetypeChoose, "archetype_choose", "\x56\x57\x55\x53\x48\x83\xEC\x48\x0F"),
 };
 
 static uint8_t *base;
@@ -75,6 +83,22 @@ uint32_t game_getRva(const void *address) {
 		return 0;
 	}
 	return (uint32_t)(value - start);
+}
+
+uint8_t *game_allocateNear(const size_t size) {
+	const uintptr_t start = (uintptr_t)base;
+	for (uintptr_t address = (start - GameAllocationStep) & ~(uintptr_t)(GameAllocationStep - 1);
+		address > start - GameNearRange;
+		address -= GameAllocationStep) {
+		void *at = NULL;
+		memcpy(&at, &address, sizeof at);
+		uint8_t *memory = VirtualAlloc(at, size, MEM_RESERVE | MEM_COMMIT, PAGE_EXECUTE_READWRITE);
+		if (memory) {
+			return memory;
+		}
+	}
+	log_message("no free page within rel32 reach of fm.exe");
+	return NULL;
 }
 
 void game_initThread(void) {

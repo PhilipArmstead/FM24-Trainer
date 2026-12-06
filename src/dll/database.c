@@ -72,6 +72,31 @@ uint8_t *database_findPlayerRecord(const uint8_t *person) {
 	return NULL;
 }
 
+size_t database_findHumanClubIds(uint32_t *ids, const size_t capacity) {
+	uint8_t **start = NULL;
+	uint8_t **end = NULL;
+	if (!readPeopleRange(&start, &end)) {
+		return 0;
+	}
+	const uintptr_t humanVtable = (uintptr_t)game_getAddress(RvaHumanNonPlayerVtable);
+	size_t count = 0;
+	for (uint8_t **entry = start; entry < end && count < capacity; ++entry) {
+		uint8_t *person = NULL;
+		uint8_t *vtable = NULL;
+		uint8_t *contract = NULL;
+		uint8_t *team = NULL;
+		uint8_t *club = NULL;
+		uint32_t id = 0;
+		if (memory_readPointer(entry, 0, &person) && memory_readPointer(person, 0, &vtable) &&
+				(uintptr_t)vtable == humanVtable && memory_readPointer(person, PersonContract, &contract) &&
+				memory_readPointer(contract, ContractTeam, &team) &&
+				memory_readPointer(team, TeamClub, &club) && memory_readU32(club, ClubUniqueId, &id)) {
+			ids[count++] = id;
+		}
+	}
+	return count;
+}
+
 bool database_getPersonName(const uint8_t *person, char *out, const size_t size) {
 	char forename[DatabaseNameLength + 1] = "";
 	char surname[DatabaseNameLength + 1] = "";

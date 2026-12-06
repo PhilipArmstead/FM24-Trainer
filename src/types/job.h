@@ -12,4 +12,5 @@
 typedef struct Job {
 	JobCommand command;
 	wchar_t output[ProtocolPathLength]; // the full path of the file the job writes its table to
+	JobSwitch enabled;                  // perfect_intake: "enabled=1" or "enabled=0"
 } Job;

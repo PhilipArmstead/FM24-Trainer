@@ -7,4 +7,11 @@
 typedef enum JobCommand {
 	JobNone,          // no "command=" line: the job is rejected
 	JobTrainingTalks, // hold the training talk the plan picks with each player of the manager's club
+	JobPerfectIntake, // turn the perfect youth intake on or off
 } JobCommand;
+
+typedef enum JobSwitch {
+	JobSwitchUnset, // no "enabled=" line
+	JobSwitchOn,
+	JobSwitchOff,
+} JobSwitch;

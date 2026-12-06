@@ -8,6 +8,7 @@
 #include "types/game.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 
@@ -29,6 +30,10 @@ VoidFn game_getFunctionAt(const void *address);
 
 // The RVA of an address inside fm.exe, or 0 if it is outside the image.
 uint32_t game_getRva(const void *address);
+
+// Executable memory below fm.exe within reach of a rel32 jump or call from its code, or NULL. Never
+// freed: code in it may run until the game exits.
+uint8_t *game_allocateNear(size_t size);
 
 // Runs the calling thread's thread_local constructors in fm.exe if the game has not done so yet
 // (every thread that calls game code needs them).

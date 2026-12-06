@@ -8,5 +8,6 @@ enum ClientLimit {
 	ClientReadyTimeoutMs = 10000, // from injection until the DLL has created its pipe
 	ClientReadyPollMs = 50,
 	ClientTalksTimeoutMs = 30 * 60 * 1000, // a whole squad's talks, a few seconds each
+	ClientIntakeTimeoutMs = 2 * 60 * 1000, // pausing the game's threads and patching it
 	ClientErrorLength = 256,
 };

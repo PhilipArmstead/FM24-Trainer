@@ -52,6 +52,7 @@ static void runJob(char *text) {
 	switch (job.command) {
 		case JobNone: break; // job_parse rejects it
 		case JobTrainingTalks: job_holdTrainingTalks(&job); break;
+		case JobPerfectIntake: job_setPerfectIntake(&job); break;
 	}
 }
 
