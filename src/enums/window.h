@@ -10,6 +10,7 @@ enum WindowControl {
 	WindowStatusLabel,
 	WindowResultsBox,
 	WindowIntakeCheckbox,
+	WindowExperienceCheckbox,
 };
 
 enum WindowLayout {
@@ -24,6 +25,8 @@ enum WindowLayout {
 
 enum WindowMessage {
 	WindowTalksDone = WM_APP + 1, // the talks have finished: their text is in window.c's finishedText
-	WindowIntakeDone, // the perfect intake switch has finished: its result is in window.c's
-										// intakeReply
+	WindowIntakeDone,     // the perfect intake switch has finished: its result is in window.c's
+												// intakeReply
+	WindowExperienceDone, // the match experience switch has finished: its result is in window.c's
+												// experienceReply
 };

@@ -39,6 +39,16 @@ TEST(job_parses_a_perfect_intake_job) {
 	ASSERT_BOOL_EQ(parseJob("command=training_talks\nenabled=1\n", &job), false); // no output
 }
 
+TEST(job_parses_a_match_experience_job) {
+	Job job;
+	ASSERT_BOOL_EQ(parseJob("command=match_experience\nenabled=1\n", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobMatchExperience);
+	ASSERT_INT_EQ((int)job.enabled, JobSwitchOn);
+	ASSERT_BOOL_EQ(parseJob("enabled=0\ncommand=match_experience", &job), true);
+	ASSERT_INT_EQ((int)job.enabled, JobSwitchOff);
+	ASSERT_BOOL_EQ(parseJob("command=match_experience\n", &job), false); // no switch
+}
+
 TEST(job_rejects_malformed_jobs) {
 	Job job;
 	ASSERT_BOOL_EQ(parseJob("", &job), false);
@@ -60,6 +70,7 @@ TEST(job_result_is_taken_once) {
 void jobTest_register(void) {
 	test_run("job parses a training talks job", test_job_parses_a_training_talks_job);
 	test_run("job parses a perfect intake job", test_job_parses_a_perfect_intake_job);
+	test_run("job parses a match experience job", test_job_parses_a_match_experience_job);
 	test_run("job rejects malformed jobs", test_job_rejects_malformed_jobs);
 	test_run("job result is taken once", test_job_result_is_taken_once);
 }

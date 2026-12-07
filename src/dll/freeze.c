@@ -15,12 +15,23 @@
 // clang-format on
 
 
+// One freeze at a time: two would each pause the other's worker.
+static SRWLOCK freezeLock = SRWLOCK_INIT;
+
+static FreezeResult runFrozen(FreezeWorkFn work, void *context);
 static bool pauseAll(FreezePaused *paused, DWORD worker);
 static bool pauseAtSafePoint(HANDLE thread);
 static void resumeAll(FreezePaused *paused);
 static DWORD WINAPI runWork(LPVOID parameter);
 
 FreezeResult freeze_run(const FreezeWorkFn work, void *context) {
+	AcquireSRWLockExclusive(&freezeLock);
+	const FreezeResult result = runFrozen(work, context);
+	ReleaseSRWLockExclusive(&freezeLock);
+	return result;
+}
+
+static FreezeResult runFrozen(const FreezeWorkFn work, void *context) {
 	FreezeWork request = {work, context};
 	// The worker starts suspended so it can be left running while everything else is paused.
 	DWORD workerId = 0;

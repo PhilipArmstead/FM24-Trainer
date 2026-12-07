@@ -83,18 +83,26 @@ size_t database_findHumanClubIds(uint32_t *ids, const size_t capacity) {
 	for (uint8_t **entry = start; entry < end && count < capacity; ++entry) {
 		uint8_t *person = NULL;
 		uint8_t *vtable = NULL;
-		uint8_t *contract = NULL;
-		uint8_t *team = NULL;
-		uint8_t *club = NULL;
+		const uint8_t *club = NULL;
 		uint32_t id = 0;
 		if (memory_readPointer(entry, 0, &person) && memory_readPointer(person, 0, &vtable) &&
-				(uintptr_t)vtable == humanVtable && memory_readPointer(person, PersonContract, &contract) &&
-				memory_readPointer(contract, ContractTeam, &team) &&
-				memory_readPointer(team, TeamClub, &club) && memory_readU32(club, ClubUniqueId, &id)) {
+				(uintptr_t)vtable == humanVtable && (club = database_findPersonClub(person)) &&
+				memory_readU32(club, ClubUniqueId, &id)) {
 			ids[count++] = id;
 		}
 	}
 	return count;
+}
+
+uint8_t *database_findPersonClub(const uint8_t *person) {
+	uint8_t *contract = NULL;
+	uint8_t *team = NULL;
+	uint8_t *club = NULL;
+	return memory_readPointer(person, PersonContract, &contract) &&
+						 memory_readPointer(contract, ContractTeam, &team) &&
+						 memory_readPointer(team, TeamClub, &club)
+					 ? club
+					 : NULL;
 }
 
 bool database_getPersonName(const uint8_t *person, char *out, const size_t size) {

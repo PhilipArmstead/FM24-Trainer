@@ -24,7 +24,11 @@ static const wchar_t introduction[] =
 	L"development then rates them on current ability) and a 5-star preview. Tick it before your "
 	L"club's preview day (about three months before the intake): the number of players and their "
 	L"tier are fixed then. It lasts until you untick it or the game exits; tick it again after "
-	L"changing club.";
+	L"changing club.\r\n\r\n"
+	L"Max match experience: while it is ticked, every player at a club a human manages has match "
+	L"experience 150 (the top band) and ability cap tier 5 (no cap on CA growth), rewritten every 5 "
+	L"seconds while the game is idle. A player who leaves those clubs gets 1 for both. It lasts "
+	L"until you untick it or the game exits; unticking it leaves the values as they are.";
 
 // The text runTalks hands to the window, or NULL. One job runs at a time (the button is disabled
 // meanwhile), and posting WindowTalksDone orders the write before the window reads it.
@@ -32,6 +36,9 @@ static wchar_t *finishedText;
 // The same for the perfect intake switch (the checkbox is disabled meanwhile).
 static bool intakeRequested;
 static char intakeReply[ProtocolResultLength];
+// The same for the match experience switch.
+static bool experienceRequested;
+static char experienceReply[ProtocolResultLength];
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void createControls(HWND window);
@@ -42,6 +49,9 @@ static void showResult(HWND window, wchar_t *text);
 static void startIntake(HWND window);
 static DWORD WINAPI runIntake(LPVOID parameter);
 static void showIntakeResult(HWND window);
+static void startExperience(HWND window);
+static DWORD WINAPI runExperience(LPVOID parameter);
+static void showExperienceResult(HWND window);
 
 int window_run(HINSTANCE instance, const int show) {
 	const WNDCLASSW windowClass = {
@@ -110,6 +120,8 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 				startTalks(window);
 			} else if (LOWORD(wParam) == WindowIntakeCheckbox && HIWORD(wParam) == BN_CLICKED) {
 				startIntake(window);
+			} else if (LOWORD(wParam) == WindowExperienceCheckbox && HIWORD(wParam) == BN_CLICKED) {
+				startExperience(window);
 			}
 			return 0;
 		case WindowTalksDone:
@@ -117,6 +129,7 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 			finishedText = NULL;
 			return 0;
 		case WindowIntakeDone: showIntakeResult(window); return 0;
+		case WindowExperienceDone: showExperienceResult(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -150,6 +163,9 @@ static HWND createControl(
 static void createControls(HWND window) {
 	createControl(window, L"BUTTON", L"Hold training talks", BS_PUSHBUTTON, WindowTalksButton);
 	createControl(window, L"BUTTON", L"Perfect youth intake", BS_AUTOCHECKBOX, WindowIntakeCheckbox);
+	createControl(
+		window, L"BUTTON", L"Max match experience", BS_AUTOCHECKBOX, WindowExperienceCheckbox
+	);
 	createControl(window, L"STATIC", L"", SS_LEFTNOWORDWRAP, WindowStatusLabel);
 	HWND results = createControl(
 		window,
@@ -186,7 +202,8 @@ static void layOutControls(HWND window) {
 	GetClientRect(window, &area);
 	const int top = WindowMargin * 2 + WindowButtonHeight;
 	const int checkboxLeft = WindowMargin * 2 + WindowButtonWidth;
-	const int statusLeft = checkboxLeft + WindowCheckboxWidth + WindowMargin;
+	const int experienceLeft = checkboxLeft + WindowCheckboxWidth + WindowMargin;
+	const int statusLeft = experienceLeft + WindowCheckboxWidth + WindowMargin;
 	MoveWindow(
 		GetDlgItem(window, WindowTalksButton),
 		WindowMargin,
@@ -198,6 +215,14 @@ static void layOutControls(HWND window) {
 	MoveWindow(
 		GetDlgItem(window, WindowIntakeCheckbox),
 		checkboxLeft,
+		WindowMargin,
+		WindowCheckboxWidth,
+		WindowButtonHeight,
+		TRUE
+	);
+	MoveWindow(
+		GetDlgItem(window, WindowExperienceCheckbox),
+		experienceLeft,
 		WindowMargin,
 		WindowCheckboxWidth,
 		WindowButtonHeight,
@@ -297,4 +322,41 @@ static void showIntakeResult(HWND window) {
 		CheckDlgButton(window, WindowIntakeCheckbox, intakeRequested ? BST_UNCHECKED : BST_CHECKED);
 	}
 	EnableWindow(GetDlgItem(window, WindowIntakeCheckbox), TRUE);
+}
+
+static void startExperience(HWND window) {
+	experienceRequested = IsDlgButtonChecked(window, WindowExperienceCheckbox) == BST_CHECKED;
+	EnableWindow(GetDlgItem(window, WindowExperienceCheckbox), FALSE);
+	SetDlgItemTextW(
+		window,
+		WindowStatusLabel,
+		experienceRequested ? L"Turning the max match experience on; keep the game idle..."
+												: L"Turning the max match experience off..."
+	);
+	HANDLE thread = CreateThread(NULL, 0, runExperience, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(experienceReply, sizeof experienceReply, "error: cannot start the switch");
+		showExperienceResult(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runExperience(LPVOID parameter) {
+	client_setMatchExperience(experienceRequested, experienceReply, sizeof experienceReply);
+	(void)PostMessageW(parameter, WindowExperienceDone, 0, 0);
+	return 0;
+}
+
+// Shows the switch's result; a failed switch puts the checkbox back.
+static void showExperienceResult(HWND window) {
+	wchar_t *text = window_convertToDisplayText(experienceReply);
+	SetDlgItemTextW(window, WindowStatusLabel, text ? text : L"error: out of memory");
+	free(text);
+	if (!client_hasSucceeded(experienceReply)) {
+		CheckDlgButton(
+			window, WindowExperienceCheckbox, experienceRequested ? BST_UNCHECKED : BST_CHECKED
+		);
+	}
+	EnableWindow(GetDlgItem(window, WindowExperienceCheckbox), TRUE);
 }

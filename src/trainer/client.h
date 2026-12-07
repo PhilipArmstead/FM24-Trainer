@@ -34,3 +34,7 @@ bool client_holdTrainingTalks(ByteBuffer *out);
 // Turns the perfect youth intake on or off, injecting the DLL if needed; the result line goes to
 // `reply`.
 void client_setPerfectIntake(bool enabled, char *reply, size_t size);
+
+// Turns the max match experience on or off, injecting the DLL if needed; the result line goes to
+// `reply`.
+void client_setMatchExperience(bool enabled, char *reply, size_t size);

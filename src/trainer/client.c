@@ -120,6 +120,16 @@ void client_setPerfectIntake(const bool enabled, char *reply, const size_t size)
 	);
 }
 
+void client_setMatchExperience(const bool enabled, char *reply, const size_t size) {
+	client_submit(
+		TRAINER_PIPE_NAME,
+		enabled ? "command=match_experience\nenabled=1\n" : "command=match_experience\nenabled=0\n",
+		ClientExperienceTimeoutMs,
+		reply,
+		size
+	);
+}
+
 // Terminates a reply of `length` bytes; false unless it is one non-empty line.
 static bool isValidResult(char *result, const size_t length) {
 	result[length] = 0;

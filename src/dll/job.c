@@ -36,9 +36,10 @@ bool job_parse(char *text, Job *job) {
 		}
 		line = next;
 	}
-	const bool complete = job->command == JobTrainingTalks   ? job->output[0] != 0
-												: job->command == JobPerfectIntake ? job->enabled != JobSwitchUnset
-																													 : false;
+	const bool complete = job->command == JobTrainingTalks ? job->output[0] != 0
+												: job->command == JobPerfectIntake || job->command == JobMatchExperience
+													? job->enabled != JobSwitchUnset
+													: false;
 	if (!complete) {
 		log_message("job is missing required keys");
 		return false;
@@ -66,9 +67,10 @@ const char *job_takeResult(void) {
 
 static bool parseLine(Job *job, const char *key, const char *value) {
 	if (strcmp(key, "command") == 0) {
-		job->command = strcmp(value, "training_talks") == 0   ? JobTrainingTalks
-									 : strcmp(value, "perfect_intake") == 0 ? JobPerfectIntake
-																													: JobNone;
+		job->command = strcmp(value, "training_talks") == 0     ? JobTrainingTalks
+									 : strcmp(value, "perfect_intake") == 0   ? JobPerfectIntake
+									 : strcmp(value, "match_experience") == 0 ? JobMatchExperience
+																														: JobNone;
 		return job->command != JobNone;
 	}
 	if (strcmp(key, "enabled") == 0) {

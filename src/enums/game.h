@@ -115,6 +115,14 @@ enum YouthLayout {
 	PreviewCountHigh = 150,
 };
 
+// Monthly development inputs in a player record (knowledge base: "FM24 Training — Attribute
+// Growth", §20).
+enum MatchExperienceLayout {
+	PlayerMatchPoints = 0x1AE,     // u16: match experience points this period
+	PlayerLastMatchPoints = 0x1B0, // i16: last period's points, the total the development bands
+	PlayerAbilityCapTier = 0x263,  // u8, 1-5: caps CA growth at 0.70/0.75/0.85/0.95 x PA, or none
+};
+
 // fm.exe's per-thread storage.
 enum ThreadLayout {
 	TebTlsPointer = 0x58, // TEB.ThreadLocalStoragePointer

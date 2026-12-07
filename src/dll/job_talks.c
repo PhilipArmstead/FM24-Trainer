@@ -444,12 +444,7 @@ static bool collectPlayers(const uint8_t *club, TalkPlanning *planning) {
 	for (size_t i = 0; ok && i < people.count; ++i) {
 		uint8_t *person = people.people[i].address;
 		uint8_t *player = database_findPlayerRecord(person);
-		uint8_t *contract = NULL;
-		uint8_t *team = NULL;
-		uint8_t *teamClub = NULL;
-		if (!player || !memory_readPointer(person, PersonContract, &contract) ||
-				!memory_readPointer(contract, ContractTeam, &team) ||
-				!memory_readPointer(team, TeamClub, &teamClub) || teamClub != club) {
+		if (!player || database_findPersonClub(person) != club) {
 			continue;
 		}
 		Talker *talker = addTalker(planning, &capacity);

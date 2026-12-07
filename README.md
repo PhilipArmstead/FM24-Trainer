@@ -59,6 +59,14 @@ Tick it before your club's preview day, about three months before the intake:
 the number of players and their tier are fixed then. It patches the game's code
 until you untick it or the game exits. Tick it again after changing club.
 
+Tick **Max match experience** to give every player at a club a human manages
+match experience 150 (the top band the monthly development reads) and ability
+cap tier 5 (no cap on current ability growth). The values are rewritten every 5
+seconds while the game is idle, so new signings get them too, and the monthly
+reset of match experience is undone. A player who leaves those clubs gets 1 for
+both. It lasts until you untick it or the game exits; unticking it leaves the
+values as they are.
+
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding
 the game while the DLL loads makes the trainer time out.
