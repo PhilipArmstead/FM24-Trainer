@@ -5,8 +5,11 @@
 
 #include "dll/log.h"
 
+#include <errno.h>
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <windows.h>
 
@@ -36,11 +39,14 @@ bool job_parse(char *text, Job *job) {
 		}
 		line = next;
 	}
-	const bool complete = job->command == JobTrainingTalks ? job->output[0] != 0
+	const bool complete = (job->command == JobTrainingTalks || job->command == JobScheduleTeams)
+													? job->output[0] != 0
 												: job->command == JobPerfectIntake || job->command == JobMatchExperience
 													? job->enabled != JobSwitchUnset
-													: false;
-	if (!complete) {
+												: job->command == JobScheduleCopy ? job->hasTeam
+																													: false;
+	// A team only means something to schedule_copy.
+	if (!complete || job->hasTeam != (job->command == JobScheduleCopy)) {
 		log_message("job is missing required keys");
 		return false;
 	}
@@ -65,13 +71,42 @@ const char *job_takeResult(void) {
 	return taken;
 }
 
+static JobCommand parseCommand(const char *value) {
+	static const struct {
+		const char *name;
+		JobCommand command;
+	} commands[] = {
+		{"training_talks", JobTrainingTalks},
+		{"perfect_intake", JobPerfectIntake},
+		{"match_experience", JobMatchExperience},
+		{"schedule_teams", JobScheduleTeams},
+		{"schedule_copy", JobScheduleCopy},
+	};
+	for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
+		if (strcmp(value, commands[i].name) == 0) {
+			return commands[i].command;
+		}
+	}
+	return JobNone;
+}
+
+// A decimal u32 with nothing around it.
+static bool parseU32(const char *value, uint32_t *out) {
+	char *end = NULL;
+	errno = 0;
+	const unsigned long number = strtoul(value, &end, 10);
+	*out = (uint32_t)number;
+	return value[0] >= '0' && value[0] <= '9' && !*end && !errno && number <= UINT32_MAX;
+}
+
 static bool parseLine(Job *job, const char *key, const char *value) {
 	if (strcmp(key, "command") == 0) {
-		job->command = strcmp(value, "training_talks") == 0     ? JobTrainingTalks
-									 : strcmp(value, "perfect_intake") == 0   ? JobPerfectIntake
-									 : strcmp(value, "match_experience") == 0 ? JobMatchExperience
-																														: JobNone;
+		job->command = parseCommand(value);
 		return job->command != JobNone;
+	}
+	if (strcmp(key, "team") == 0) {
+		job->hasTeam = parseU32(value, &job->team);
+		return job->hasTeam;
 	}
 	if (strcmp(key, "enabled") == 0) {
 		job->enabled = strcmp(value, "1") == 0   ? JobSwitchOn

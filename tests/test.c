@@ -66,6 +66,7 @@ static void registerTests(void) {
 	trainingTalkTest_register();
 	perfectIntakeTest_register();
 	matchExperienceTest_register();
+	trainingScheduleTest_register();
 	jobTest_register();
 	memoryTest_register();
 	gameTest_register();

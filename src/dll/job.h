@@ -3,8 +3,9 @@
 
 // Jobs submitted by the trainer: a message of key=value lines, and a one-line result (see
 // defines/protocol.h). A job is "command=training_talks" and "output=<full path>", or
-// "command=perfect_intake" or "command=match_experience" and "enabled=1" or "enabled=0", in any
-// order.
+// "command=perfect_intake" or "command=match_experience" and "enabled=1" or "enabled=0",
+// "command=schedule_teams" and "output=<full path>", or "command=schedule_copy" and
+// "team=<TeamIndex>", in any order.
 #pragma once
 
 #include "types/job.h"
@@ -25,3 +26,5 @@ const char *job_takeResult(void);
 void job_holdTrainingTalks(const Job *job);
 void job_setPerfectIntake(const Job *job);
 void job_setMatchExperience(const Job *job);
+void job_listScheduleTeams(const Job *job);
+void job_copySchedule(const Job *job);

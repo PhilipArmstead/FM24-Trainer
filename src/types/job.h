@@ -6,6 +6,8 @@
 #include "enums/job.h"
 #include "enums/protocol.h"
 
+#include <stdbool.h>
+#include <stdint.h>
 #include <wchar.h>
 
 
@@ -13,4 +15,6 @@ typedef struct Job {
 	JobCommand command;
 	wchar_t output[ProtocolPathLength]; // the full path of the file the job writes its table to
 	JobSwitch enabled; // perfect_intake, match_experience: "enabled=1" or "enabled=0"
+	uint32_t team;     // schedule_copy: "team=<TeamIndex>"
+	bool hasTeam;
 } Job;

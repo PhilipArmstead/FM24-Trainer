@@ -49,6 +49,22 @@ TEST(job_parses_a_match_experience_job) {
 	ASSERT_BOOL_EQ(parseJob("command=match_experience\n", &job), false); // no switch
 }
 
+TEST(job_parses_schedule_jobs) {
+	Job job;
+	ASSERT_BOOL_EQ(parseJob("command=schedule_teams\noutput=C:\\x.txt\n", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobScheduleTeams);
+	ASSERT_BOOL_EQ(parseJob("command=schedule_teams\n", &job), false); // no output
+	ASSERT_BOOL_EQ(parseJob("team=74915\ncommand=schedule_copy\n", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobScheduleCopy);
+	ASSERT_INT_EQ((int)job.team, 74915);
+	ASSERT_BOOL_EQ(parseJob("command=schedule_copy\n", &job), false); // no team
+	ASSERT_BOOL_EQ(parseJob("command=schedule_copy\nteam=\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=schedule_copy\nteam=-1\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=schedule_copy\nteam=12x\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=schedule_copy\nteam=4294967296\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=schedule_teams\noutput=C:\\x\nteam=1\n", &job), false);
+}
+
 TEST(job_rejects_malformed_jobs) {
 	Job job;
 	ASSERT_BOOL_EQ(parseJob("", &job), false);
@@ -71,6 +87,7 @@ void jobTest_register(void) {
 	test_run("job parses a training talks job", test_job_parses_a_training_talks_job);
 	test_run("job parses a perfect intake job", test_job_parses_a_perfect_intake_job);
 	test_run("job parses a match experience job", test_job_parses_a_match_experience_job);
+	test_run("job parses schedule jobs", test_job_parses_schedule_jobs);
 	test_run("job rejects malformed jobs", test_job_rejects_malformed_jobs);
 	test_run("job result is taken once", test_job_result_is_taken_once);
 }

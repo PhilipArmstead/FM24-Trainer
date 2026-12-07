@@ -16,6 +16,8 @@
 #include <windows.h>
 
 
+static bool
+submitWithOutput(const char *command, const wchar_t *fileTag, unsigned timeoutMs, ByteBuffer *out);
 static bool isValidResult(char *result, size_t length);
 static HANDLE connectToDll(const wchar_t *pipeName, unsigned timeoutMs, char *error, size_t size);
 static bool transferMessage(
@@ -78,6 +80,27 @@ bool client_hasSucceeded(const char *reply) {
 }
 
 bool client_holdTrainingTalks(ByteBuffer *out) {
+	return submitWithOutput("training_talks", L"talks", ClientTalksTimeoutMs, out);
+}
+
+bool client_listScheduleTeams(ByteBuffer *out) {
+	return submitWithOutput("schedule_teams", L"teams", ClientScheduleTeamsTimeoutMs, out);
+}
+
+void client_copySchedule(const uint32_t team, char *reply, const size_t size) {
+	char job[ClientErrorLength];
+	(void)snprintf(job, sizeof job, "command=schedule_copy\nteam=%u\n", (unsigned)team);
+	client_submit(TRAINER_PIPE_NAME, job, ClientScheduleCopyTimeoutMs, reply, size);
+}
+
+// Submits the command with "output=" a new temporary file; `out` gets the result line and, if the
+// DLL wrote the file, a blank line and its contents. Returns false only if memory runs out.
+static bool submitWithOutput(
+	const char *command,
+	const wchar_t *fileTag,
+	const unsigned timeoutMs,
+	ByteBuffer *out
+) {
 	char reply[ProtocolResultLength] = "";
 	wchar_t output[ProtocolPathLength];
 	char outputUtf8[ProtocolPathLength * 3];
@@ -87,7 +110,8 @@ bool client_holdTrainingTalks(ByteBuffer *out) {
 												? swprintf(
 														output + temporary,
 														ProtocolPathLength - temporary,
-														L"fm24-trainer-talks-%lu-%llu.txt",
+														L"fm24-trainer-%ls-%lu-%llu.txt",
+														fileTag,
 														GetCurrentProcessId(),
 														GetTickCount64()
 													)
@@ -95,8 +119,8 @@ bool client_holdTrainingTalks(ByteBuffer *out) {
 	if (written <= 0 || !paths_convertToUtf8(output, outputUtf8, sizeof outputUtf8)) {
 		(void)snprintf(reply, sizeof reply, "error: the temporary folder's path is too long");
 	} else {
-		(void)snprintf(job, sizeof job, "command=training_talks\noutput=%s\n", outputUtf8);
-		client_submit(TRAINER_PIPE_NAME, job, ClientTalksTimeoutMs, reply, sizeof reply);
+		(void)snprintf(job, sizeof job, "command=%s\noutput=%s\n", command, outputUtf8);
+		client_submit(TRAINER_PIPE_NAME, job, timeoutMs, reply, sizeof reply);
 	}
 	ByteBuffer table = {0};
 	const bool hasTable = written > 0 && files_read(output, &table) && table.length;

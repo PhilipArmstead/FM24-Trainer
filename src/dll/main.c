@@ -54,6 +54,8 @@ static void runJob(char *text) {
 		case JobTrainingTalks: job_holdTrainingTalks(&job); break;
 		case JobPerfectIntake: job_setPerfectIntake(&job); break;
 		case JobMatchExperience: job_setMatchExperience(&job); break;
+		case JobScheduleTeams: job_listScheduleTeams(&job); break;
+		case JobScheduleCopy: job_copySchedule(&job); break;
 	}
 }
 

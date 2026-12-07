@@ -67,6 +67,15 @@ reset of match experience is undone. A player who leaves those clubs gets 1 for
 both. It lasts until you untick it or the game exits; unticking it leaves the
 values as they are.
 
+To give a team the same training week for the rest of the season, pick it in
+the team list (opening the list loads every team with players at a club a human
+manages, e.g. "Aston Villa", "Aston Villa U21") and click **Copy week to rest of
+season**. The team's schedule for the week of today is copied onto every later
+week that starts before its season ends, replacing their schedules. As with the
+training calendar's paste, the week's match sessions are left out and the game
+fits each week's sessions around its own fixtures. If the game holds no
+schedule for this week yet, open the team's training calendar first.
+
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding
 the game while the DLL loads makes the trainer time out.

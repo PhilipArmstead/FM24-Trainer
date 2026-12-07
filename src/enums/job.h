@@ -9,6 +9,8 @@ typedef enum JobCommand {
 	JobTrainingTalks, // hold the training talk the plan picks with each player of the manager's club
 	JobPerfectIntake, // turn the perfect youth intake on or off
 	JobMatchExperience, // turn the max match experience on or off
+	JobScheduleTeams,   // list the human clubs' teams whose training week can be copied
+	JobScheduleCopy,    // copy a team's current training week onto the rest of its season
 } JobCommand;
 
 typedef enum JobSwitch {

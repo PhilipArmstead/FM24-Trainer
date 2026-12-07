@@ -37,6 +37,13 @@ static const Signature signatures[] = {
 		"\x41\x57\x41\x56\x41\x55\x41\x54\x56"
 	),
 	SIGNATURE(RvaArchetypeChoose, "archetype_choose", "\x56\x57\x55\x53\x48\x83\xEC\x48\x0F"),
+	SIGNATURE(RvaScheduleWeekSend, "schedule_week_send", "\x41\x56\x56\x57\x53\x48\x81\xEC\xC8"),
+	SIGNATURE(RvaScheduleWeekInit, "schedule_week_init", "\x48\x89\xC8\x48\xB9\xFF\xFF\xFF\xFF"),
+	SIGNATURE(
+		RvaTeamUsesSecondSeason,
+		"team_uses_second_season",
+		"\x56\x57\x53\x48\x83\xEC\x20\x48\x89"
+	),
 };
 
 static uint8_t *base;

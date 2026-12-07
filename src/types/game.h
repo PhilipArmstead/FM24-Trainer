@@ -89,4 +89,9 @@ typedef uint64_t (*ArchetypeChooseFn)(
 	uint64_t *roleMask
 );
 typedef char (*PersonAgeFn)(uint8_t *person, const int32_t *date);
+
+// Training schedules (RvaScheduleWeek*, RvaTeamUsesSecondSeason).
+typedef void (*ScheduleWeekSendFn)(uint8_t *week, void *sender, uint32_t date, uint8_t **team);
+typedef uint8_t *(*ScheduleWeekInitFn)(uint8_t *week);
+typedef bool (*TeamUsesSecondSeasonFn)(uint8_t *team);
 typedef bool (*PersonWriteFn)(uint8_t *person, uint8_t *output, void *zero);

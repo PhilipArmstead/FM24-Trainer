@@ -14,6 +14,7 @@
 
 static uint8_t *findCompleteObject(const uint8_t *object, char *name, size_t size);
 static uint8_t *findHumanPerson(uint8_t **team);
+static uint8_t *findNextHuman(uint8_t ***entry, uint8_t **end, uint8_t **team);
 static bool readString(const uint8_t *object, char *out, size_t size);
 static bool readPersonString(const uint8_t *person, ptrdiff_t offset, char *out, size_t size);
 static bool readPeopleRange(uint8_t ***start, uint8_t ***end);
@@ -73,25 +74,39 @@ uint8_t *database_findPlayerRecord(const uint8_t *person) {
 }
 
 size_t database_findHumanClubIds(uint32_t *ids, const size_t capacity) {
-	uint8_t **start = NULL;
+	uint8_t **entry = NULL;
 	uint8_t **end = NULL;
-	if (!readPeopleRange(&start, &end)) {
+	if (!readPeopleRange(&entry, &end)) {
 		return 0;
 	}
-	const uintptr_t humanVtable = (uintptr_t)game_getAddress(RvaHumanNonPlayerVtable);
 	size_t count = 0;
-	for (uint8_t **entry = start; entry < end && count < capacity; ++entry) {
-		uint8_t *person = NULL;
-		uint8_t *vtable = NULL;
-		const uint8_t *club = NULL;
+	uint8_t *team = NULL;
+	while (count < capacity && findNextHuman(&entry, end, &team)) {
+		uint8_t *club = NULL;
 		uint32_t id = 0;
-		if (memory_readPointer(entry, 0, &person) && memory_readPointer(person, 0, &vtable) &&
-				(uintptr_t)vtable == humanVtable && (club = database_findPersonClub(person)) &&
-				memory_readU32(club, ClubUniqueId, &id)) {
+		if (memory_readPointer(team, TeamClub, &club) && memory_readU32(club, ClubUniqueId, &id)) {
 			ids[count++] = id;
 		}
 	}
 	return count;
+}
+
+size_t database_findHumanTeams(uint8_t **teams, const size_t capacity) {
+	uint8_t **entry = NULL;
+	uint8_t **end = NULL;
+	if (!readPeopleRange(&entry, &end)) {
+		return 0;
+	}
+	size_t count = 0;
+	while (count < capacity && findNextHuman(&entry, end, &teams[count])) {
+		++count;
+	}
+	return count;
+}
+
+bool database_getClubName(const uint8_t *club, char *out, const size_t size) {
+	uint8_t *string = NULL;
+	return memory_readPointer(club, ClubName, &string) && readString(string, out, size);
 }
 
 uint8_t *database_findPersonClub(const uint8_t *person) {
@@ -117,20 +132,27 @@ bool database_getPersonName(const uint8_t *person, char *out, const size_t size)
 // The first human manager (db::HUMAN_NON_PLAYER) with a team: his person, and the team in `team`.
 // A save may hold another human with no contract.
 static uint8_t *findHumanPerson(uint8_t **team) {
-	uint8_t **start = NULL;
+	uint8_t **entry = NULL;
 	uint8_t **end = NULL;
-	if (!readPeopleRange(&start, &end)) {
-		return NULL;
-	}
+	// Single-player saves have exactly one employed human manager.
+	return readPeopleRange(&entry, &end) ? findNextHuman(&entry, end, team) : NULL;
+}
+
+// The next employed human manager in the people list from `*entry` on (his person, and his team in
+// `team`), moving `*entry` past him; NULL when there is none.
+static uint8_t *findNextHuman(uint8_t ***entry, uint8_t **end, uint8_t **team) {
 	const uintptr_t humanVtable = (uintptr_t)game_getAddress(RvaHumanNonPlayerVtable);
-	for (uint8_t **entry = start; entry < end; ++entry) {
+	while (*entry < end) {
 		uint8_t *person = NULL;
 		uint8_t *vtable = NULL;
 		uint8_t *contract = NULL;
-		if (memory_readPointer(entry, 0, &person) && memory_readPointer(person, 0, &vtable) &&
-				(uintptr_t)vtable == humanVtable && memory_readPointer(person, PersonContract, &contract) &&
-				memory_readPointer(contract, ContractTeam, team)) {
-			return person; // single-player saves have exactly one employed human manager
+		const bool found = memory_readPointer(*entry, 0, &person) &&
+											 memory_readPointer(person, 0, &vtable) && (uintptr_t)vtable == humanVtable &&
+											 memory_readPointer(person, PersonContract, &contract) &&
+											 memory_readPointer(contract, ContractTeam, team);
+		++*entry;
+		if (found) {
+			return person;
 		}
 	}
 	return NULL;

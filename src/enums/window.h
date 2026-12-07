@@ -11,6 +11,12 @@ enum WindowControl {
 	WindowResultsBox,
 	WindowIntakeCheckbox,
 	WindowExperienceCheckbox,
+	WindowScheduleTeamCombo,
+	WindowScheduleButton,
+};
+
+enum WindowScheduleItem {
+	WindowNoTeam = -1, // the item data of "Loading..." and of no team
 };
 
 enum WindowLayout {
@@ -20,13 +26,18 @@ enum WindowLayout {
 	WindowButtonWidth = 180,
 	WindowButtonHeight = 28,
 	WindowCheckboxWidth = 170,
+	WindowComboWidth = 260,
+	WindowComboListHeight = 240, // the combo box with its list open
+	WindowScheduleButtonWidth = 230,
 	WindowFontHeight = -13, // Consolas at 10 pt on a 96 dpi screen
 };
 
 enum WindowMessage {
 	WindowTalksDone = WM_APP + 1, // the talks have finished: their text is in window.c's finishedText
-	WindowIntakeDone,     // the perfect intake switch has finished: its result is in window.c's
-												// intakeReply
-	WindowExperienceDone, // the match experience switch has finished: its result is in window.c's
-												// experienceReply
+	WindowIntakeDone,        // the perfect intake switch has finished: its result is in window.c's
+													 // intakeReply
+	WindowExperienceDone,    // the match experience switch has finished: its result is in window.c's
+													 // experienceReply
+	WindowScheduleTeamsDone, // the team list has arrived: it is in window.c's teamsText
+	WindowScheduleCopyDone,  // the copy has finished: its result is in window.c's copyReply
 };

@@ -63,6 +63,13 @@ enum GameFunction {
 	// of templates at 25 before the existing ones are subtracted. The club is at [rbp+0x298].
 	RvaYouthCountCapA = 0x3618D9C, // the youth-squad-limited path; the count ends in edx
 	RvaYouthCountCapB = 0x361ABAA, // the reputation path; the count ends in r15d
+	// Training schedules. The calendar's paste (sub_140C4DC30) sends a week with this (week, sender,
+	// date, &object whose +152 holds the team's TeamIndex): it posts "cstw" to the training manager,
+	// whose handler (sub_1438E5420) fits the week around the team's fixtures and stores it.
+	RvaScheduleWeekSend = 0xC4E4A0,
+	RvaScheduleWeekInit = 0x42CA620, // a default week (week): no modules, dated 1 Jan 1900
+	// Whether a team's season runs on ClubSeason's second set of dates (team).
+	RvaTeamUsesSecondSeason = 0x1D5A900,
 };
 
 // Game data.
@@ -76,6 +83,28 @@ enum GameData {
 	RvaRegenerationManager = 0x637C8B8,  // [p]
 	RvaArchetypeChooseSlot = 0x5AF9A28,  // REGENERATION_MANAGER vtable (0x5AF9A08) +32
 	RvaNullDate = 0x5A4C04C,             // "today" for a person's age getter
+	RvaCurrentDate = 0x631D5BC,          // GameDate: today
+};
+
+// Clubs, teams and their training schedules (sub_1438F6940, sub_144EB1030, sub_144EB1FE0).
+enum ScheduleLayout {
+	ClubTeams = 24,          // vector<TEAM *>: {start, end}
+	ClubName = 0xC0,         // string object
+	ClubSeason = 0x100,      // pointer to the season dates
+	SeasonEnd = 136,         // GameDate: the season's end (Mon 20 May 2024 for the 2023/24 PL)
+	SeasonEndSecond = 160,   // the same for a team on the second set
+	TeamIndex = 0x08,        // u32: the team's place in the team list
+	TeamAgeLimit = 44,       // u8: 100 for none
+	TeamSquad = 56,          // vector<player *>: {start, end}
+	TrainingContainers = 32, // in the training manager: vector of schedule containers
+	ContainerTeams = 64,     // map<TEAM *, record>: its head node
+	MapNodeLeft = 0,         // map node (MSVC red-black tree)
+	MapNodeParent = 8,       // the head's parent is the root
+	MapNodeRight = 16,
+	MapNodeIsNil = 25,        // u8
+	MapNodeKey = 32,          // TEAM *
+	MapNodeWeeks = 72,        // the record's vector<week *>: {start, end}, in no order
+	ScheduleSenderTeam = 152, // u32 in the object RvaScheduleWeekSend reads the team from
 };
 
 // Database layouts.

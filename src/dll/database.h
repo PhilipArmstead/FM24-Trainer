@@ -30,6 +30,13 @@ uint8_t *database_findPlayerRecord(const uint8_t *person);
 // count.
 size_t database_findHumanClubIds(uint32_t *ids, size_t capacity);
 
+// The teams every employed human manager is under contract with (at most `capacity`), in the
+// people list's order; the count.
+size_t database_findHumanTeams(uint8_t **teams, size_t capacity);
+
+// The club's name; returns false if it cannot be read.
+bool database_getClubName(const uint8_t *club, char *out, size_t size);
+
 // The club `person` is under contract with (contract -> team -> club), or NULL.
 uint8_t *database_findPersonClub(const uint8_t *person);
 

@@ -3,11 +3,13 @@
 #include "trainer/window.h"
 
 #include "common/buffer.h"
+#include "common/training_schedule.h"
 #include "enums/protocol.h"
 #include "enums/window.h"
 #include "trainer/client.h"
 
 #include <limits.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -16,19 +18,27 @@
 static const wchar_t className[] = L"Fm24TrainerWindow";
 static const wchar_t introduction[] =
 	L"Load a save and keep the game idle (not processing), then click Hold training talks.\r\n\r\n"
-	L"The trainer loads its DLL into fm.exe and gives every player of your club the training talk "
+	L"The trainer loads its DLL into fm.exe and gives every player of your club the training talk\r\n"
 	L"the game is predicted to accept, as the quick chat on the training screen would.\r\n\r\n"
-	L"Perfect youth intake: while it is ticked, every club a human manages gets the most youth "
-	L"intake players the game allows, all of the best quality tier, with PA 170-200, the best CA "
-	L"for it, the best personality and hidden attributes, the late developer mark (the head of youth "
-	L"development then rates them on current ability) and a 5-star preview. Tick it before your "
-	L"club's preview day (about three months before the intake): the number of players and their "
-	L"tier are fixed then. It lasts until you untick it or the game exits; tick it again after "
+	L"Perfect youth intake: while it is ticked, every club a human manages gets the most youth\r\n"
+	L"intake players the game allows, all of the best quality tier, with PA 170-200, the best CA\r\n"
+	L"for it, the best personality and hidden attributes, the late developer mark (the head of "
+	L"youth\r\n"
+	L"development then rates them on current ability) and a 5-star preview. Tick it before your\r\n"
+	L"club's preview day (about three months before the intake): the number of players and their\r\n"
+	L"tier are fixed then. It lasts until you untick it or the game exits; tick it again after\r\n"
 	L"changing club.\r\n\r\n"
-	L"Max match experience: while it is ticked, every player at a club a human manages has match "
-	L"experience 150 (the top band) and ability cap tier 5 (no cap on CA growth), rewritten every 5 "
-	L"seconds while the game is idle. A player who leaves those clubs gets 1 for both. It lasts "
-	L"until you untick it or the game exits; unticking it leaves the values as they are.";
+	L"Max match experience: while it is ticked, every player at a club a human manages has match\r\n"
+	L"experience 150 (the top band) and ability cap tier 5 (no cap on CA growth), rewritten every "
+	L"5\r\n"
+	L"seconds while the game is idle. A player who leaves those clubs gets 1 for both. It lasts\r\n"
+	L"until you untick it or the game exits; unticking it leaves the values as they are.\r\n\r\n"
+	L"Copy week to rest of season: pick a team (opening the list loads the human clubs' teams),\r\n"
+	L"then click the button. The team's training week of today is copied onto every later week up\r\n"
+	L"to the end of its season, as the training calendar's paste would: the week's match sessions\r\n"
+	L"are left out and the game fits each week around its own fixtures. Every later week's "
+	L"schedule\r\n"
+	L"is replaced.";
 
 // The text runTalks hands to the window, or NULL. One job runs at a time (the button is disabled
 // meanwhile), and posting WindowTalksDone orders the write before the window reads it.
@@ -39,6 +49,13 @@ static char intakeReply[ProtocolResultLength];
 // The same for the match experience switch.
 static bool experienceRequested;
 static char experienceReply[ProtocolResultLength];
+// The same for the team list (one request at a time) and the copy (the button is disabled).
+static bool teamsLoading;
+static LRESULT teamsSelected = WindowNoTeam; // the team picked before the list was reloaded
+static ByteBuffer teamsText;
+static bool teamsTextComplete;
+static uint32_t copyTeam;
+static char copyReply[ProtocolResultLength];
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void createControls(HWND window);
@@ -52,6 +69,13 @@ static void showIntakeResult(HWND window);
 static void startExperience(HWND window);
 static DWORD WINAPI runExperience(LPVOID parameter);
 static void showExperienceResult(HWND window);
+static void startTeams(HWND window);
+static DWORD WINAPI runTeams(LPVOID parameter);
+static void showTeams(HWND window);
+static void startCopy(HWND window);
+static DWORD WINAPI runCopy(LPVOID parameter);
+static void showCopyResult(HWND window);
+static void showStatus(HWND window, const char *utf8);
 
 int window_run(HINSTANCE instance, const int show) {
 	const WNDCLASSW windowClass = {
@@ -122,6 +146,10 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 				startIntake(window);
 			} else if (LOWORD(wParam) == WindowExperienceCheckbox && HIWORD(wParam) == BN_CLICKED) {
 				startExperience(window);
+			} else if (LOWORD(wParam) == WindowScheduleTeamCombo && HIWORD(wParam) == CBN_DROPDOWN) {
+				startTeams(window);
+			} else if (LOWORD(wParam) == WindowScheduleButton && HIWORD(wParam) == BN_CLICKED) {
+				startCopy(window);
 			}
 			return 0;
 		case WindowTalksDone:
@@ -130,6 +158,8 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 			return 0;
 		case WindowIntakeDone: showIntakeResult(window); return 0;
 		case WindowExperienceDone: showExperienceResult(window); return 0;
+		case WindowScheduleTeamsDone: showTeams(window); return 0;
+		case WindowScheduleCopyDone: showCopyResult(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -167,6 +197,12 @@ static void createControls(HWND window) {
 		window, L"BUTTON", L"Max match experience", BS_AUTOCHECKBOX, WindowExperienceCheckbox
 	);
 	createControl(window, L"STATIC", L"", SS_LEFTNOWORDWRAP, WindowStatusLabel);
+	createControl(
+		window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, WindowScheduleTeamCombo
+	);
+	createControl(
+		window, L"BUTTON", L"Copy week to rest of season", BS_PUSHBUTTON, WindowScheduleButton
+	);
 	HWND results = createControl(
 		window,
 		L"EDIT",
@@ -200,8 +236,25 @@ static void createControls(HWND window) {
 static void layOutControls(HWND window) {
 	RECT area;
 	GetClientRect(window, &area);
-	const int top = WindowMargin * 2 + WindowButtonHeight;
+	const int scheduleTop = WindowMargin * 2 + WindowButtonHeight;
+	const int top = WindowMargin * 3 + WindowButtonHeight * 2;
 	const int checkboxLeft = WindowMargin * 2 + WindowButtonWidth;
+	MoveWindow(
+		GetDlgItem(window, WindowScheduleTeamCombo),
+		WindowMargin,
+		scheduleTop + WindowButtonHeight / 8,
+		WindowComboWidth,
+		WindowComboListHeight,
+		TRUE
+	);
+	MoveWindow(
+		GetDlgItem(window, WindowScheduleButton),
+		WindowMargin * 2 + WindowComboWidth,
+		scheduleTop,
+		WindowScheduleButtonWidth,
+		WindowButtonHeight,
+		TRUE
+	);
 	const int experienceLeft = checkboxLeft + WindowCheckboxWidth + WindowMargin;
 	const int statusLeft = experienceLeft + WindowCheckboxWidth + WindowMargin;
 	MoveWindow(
@@ -315,9 +368,7 @@ static DWORD WINAPI runIntake(LPVOID parameter) {
 
 // Shows the switch's result; a failed switch puts the checkbox back.
 static void showIntakeResult(HWND window) {
-	wchar_t *text = window_convertToDisplayText(intakeReply);
-	SetDlgItemTextW(window, WindowStatusLabel, text ? text : L"error: out of memory");
-	free(text);
+	showStatus(window, intakeReply);
 	if (!client_hasSucceeded(intakeReply)) {
 		CheckDlgButton(window, WindowIntakeCheckbox, intakeRequested ? BST_UNCHECKED : BST_CHECKED);
 	}
@@ -350,13 +401,122 @@ static DWORD WINAPI runExperience(LPVOID parameter) {
 
 // Shows the switch's result; a failed switch puts the checkbox back.
 static void showExperienceResult(HWND window) {
-	wchar_t *text = window_convertToDisplayText(experienceReply);
-	SetDlgItemTextW(window, WindowStatusLabel, text ? text : L"error: out of memory");
-	free(text);
+	showStatus(window, experienceReply);
 	if (!client_hasSucceeded(experienceReply)) {
 		CheckDlgButton(
 			window, WindowExperienceCheckbox, experienceRequested ? BST_UNCHECKED : BST_CHECKED
 		);
 	}
 	EnableWindow(GetDlgItem(window, WindowExperienceCheckbox), TRUE);
+}
+
+// Reloads the team list each time it opens, so a change of club shows up.
+static void startTeams(HWND window) {
+	if (teamsLoading) {
+		return;
+	}
+	HWND combo = GetDlgItem(window, WindowScheduleTeamCombo);
+	const LRESULT selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+	teamsSelected =
+		selected == CB_ERR ? WindowNoTeam : SendMessageW(combo, CB_GETITEMDATA, (WPARAM)selected, 0);
+	SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+	const LRESULT loading = SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)L"Loading...");
+	SendMessageW(combo, CB_SETITEMDATA, (WPARAM)loading, (LPARAM)WindowNoTeam);
+	teamsLoading = true;
+	HANDLE thread = CreateThread(NULL, 0, runTeams, window, 0, NULL);
+	if (!thread) {
+		teamsLoading = false;
+		SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+		SetDlgItemTextW(window, WindowStatusLabel, L"error: cannot load the teams");
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runTeams(LPVOID parameter) {
+	ByteBuffer out = {0};
+	teamsTextComplete = client_listScheduleTeams(&out);
+	teamsText = out;
+	(void)PostMessageW(parameter, WindowScheduleTeamsDone, 0, 0);
+	return 0;
+}
+
+// Fills the list from the result line and the team lines after it, picking the team picked before.
+static void showTeams(HWND window) {
+	HWND combo = GetDlgItem(window, WindowScheduleTeamCombo);
+	SendMessageW(combo, CB_RESETCONTENT, 0, 0);
+	const char *text = buffer_getString(&teamsText);
+	char line[ScheduleLineLength];
+	const size_t replyLength = strcspn(text, "\r\n");
+	(void)snprintf(line, sizeof line, "%.*s", (int)replyLength, text);
+	showStatus(window, teamsTextComplete ? line : "error: out of memory");
+	for (const char *at = text + replyLength;
+		teamsTextComplete && client_hasSucceeded(line) && *at;) {
+		at += strspn(at, "\r\n");
+		const size_t length = strcspn(at, "\r\n");
+		char team[ScheduleLineLength];
+		uint32_t index = 0;
+		const char *label = NULL;
+		wchar_t *wide = NULL;
+		if (length && length < sizeof team) {
+			memcpy(team, at, length);
+			team[length] = 0;
+			if (trainingSchedule_parseTeamLine(team, &index, &label) &&
+					(wide = window_convertToDisplayText(label))) {
+				const LRESULT item = SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)wide);
+				SendMessageW(combo, CB_SETITEMDATA, (WPARAM)item, (LPARAM)index);
+				if ((LRESULT)index == teamsSelected) {
+					SendMessageW(combo, CB_SETCURSEL, (WPARAM)item, 0);
+				}
+				free(wide);
+			}
+		}
+		at += length;
+	}
+	if (SendMessageW(combo, CB_GETCURSEL, 0, 0) == CB_ERR) {
+		SendMessageW(combo, CB_SETCURSEL, 0, 0);
+	}
+	buffer_free(&teamsText);
+	teamsLoading = false;
+}
+
+static void startCopy(HWND window) {
+	HWND combo = GetDlgItem(window, WindowScheduleTeamCombo);
+	const LRESULT selected = SendMessageW(combo, CB_GETCURSEL, 0, 0);
+	const LRESULT team =
+		selected == CB_ERR ? WindowNoTeam : SendMessageW(combo, CB_GETITEMDATA, (WPARAM)selected, 0);
+	if (team == WindowNoTeam || team == CB_ERR) {
+		SetDlgItemTextW(window, WindowStatusLabel, L"Pick a team first: open the team list");
+		return;
+	}
+	copyTeam = (uint32_t)team;
+	EnableWindow(GetDlgItem(window, WindowScheduleButton), FALSE);
+	SetDlgItemTextW(
+		window, WindowStatusLabel, L"Copying the week to the rest of the season; keep the game idle..."
+	);
+	HANDLE thread = CreateThread(NULL, 0, runCopy, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(copyReply, sizeof copyReply, "error: cannot start the copy");
+		showCopyResult(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runCopy(LPVOID parameter) {
+	client_copySchedule(copyTeam, copyReply, sizeof copyReply);
+	(void)PostMessageW(parameter, WindowScheduleCopyDone, 0, 0);
+	return 0;
+}
+
+static void showCopyResult(HWND window) {
+	showStatus(window, copyReply);
+	EnableWindow(GetDlgItem(window, WindowScheduleButton), TRUE);
+}
+
+// Shows a UTF-8 result line as the status.
+static void showStatus(HWND window, const char *utf8) {
+	wchar_t *text = window_convertToDisplayText(utf8);
+	SetDlgItemTextW(window, WindowStatusLabel, text ? text : L"error: out of memory");
+	free(text);
 }
