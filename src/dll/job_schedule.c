@@ -151,7 +151,12 @@ static void sendCopy(void *context) {
 		memcpy(&copy->source, source + ScheduleWeekDate, sizeof copy->source);
 		copy->count =
 			trainingSchedule_listWeeks(copy->source, seasonEnd, copy->weeks, ScheduleMaxWeeks);
-		copy->outcome = copy->count ? ScheduleCopyOk : ScheduleCopySeasonOver;
+		// At the start of pre-season the game still holds the finished season's end.
+		copy->outcome =
+			copy->count ? ScheduleCopyOk
+			: trainingSchedule_getDayNumber(seasonEnd) < trainingSchedule_getDayNumber(copy->source)
+				? ScheduleCopySeasonUnset
+				: ScheduleCopySeasonOver;
 	}
 	if (copy->outcome != ScheduleCopyOk) {
 		return;
@@ -284,6 +289,13 @@ static void reportCopy(const ScheduleCopy *copy) {
 			return;
 		case ScheduleCopySeasonOver:
 			job_writeResult("error: no week of %s's season is left after this one", label);
+			return;
+		case ScheduleCopySeasonUnset:
+			job_writeResult(
+				"error: the game has not set when %s's new season ends yet; try again later in "
+				"pre-season",
+				label
+			);
 			return;
 		case ScheduleCopyOk: break;
 	}

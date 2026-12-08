@@ -41,6 +41,7 @@ typedef enum ScheduleCopyOutcome {
 	ScheduleCopyNoCurrentWeek, // none for the week of today
 	ScheduleCopyNoSeason,      // the club's season dates cannot be read
 	ScheduleCopySeasonOver,    // no week of the season is left after the current one
+	ScheduleCopySeasonUnset,   // the season end is still last season's (early pre-season)
 } ScheduleCopyOutcome;
 
 enum GameDateLayout {
