@@ -31,7 +31,6 @@ enum TalkConstant {
 	// The manager's lines (the conversation's line ids, as the quick chat sends them).
 	TalkLinePraise = 1750,
 	TalkLineCriticise = 1250,
-	TalkLineBackDown = 1795, // seen after a praise push-back
 };
 
 // The evaluator's weights (training_talk.c).
@@ -45,6 +44,5 @@ enum TalkWeight {
 enum TalkPlanRank {
 	TalkPlanNone,
 	TalkPlanQuestioned,
-	TalkPlanBackDown,
 	TalkPlanPositive,
 };

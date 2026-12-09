@@ -67,6 +67,7 @@ typedef struct ReplySearch {
 	const uint8_t *before;
 	Talker *talker;
 	uint32_t player; // the player's reference, as lines name their speaker
+	bool heard;      // the player said a line after `before`
 } ReplySearch;
 
 typedef struct ConversationLine {

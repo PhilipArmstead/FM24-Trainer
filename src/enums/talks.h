@@ -8,6 +8,7 @@
 typedef enum TalkOutcome {
 	TalkOutcomeNone,           // not held (nothing planned)
 	TalkOutcomeReplied,        // the talker's `reply` holds the reply
+	TalkOutcomeUnknownReply,   // the player replied with a line trainingTalk_classifyReply lacks
 	TalkOutcomeNoConversation, // the conversation did not start within TalkReplyTimeoutMs
 	TalkOutcomeNoReply,        // no reply line came within TalkReplyTimeoutMs
 	TalkOutcomeFailed,         // a message could not be sent

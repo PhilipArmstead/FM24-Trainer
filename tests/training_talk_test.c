@@ -66,16 +66,6 @@ TEST(talk_matches_the_logged_talks) {
 	ASSERT_INT_EQ((int)r.reply, TalkOverused);
 }
 
-TEST(talk_back_down_adds_the_follow_up_term) {
-	// Carroll: stored 32 / 60 after the push-back; Prof + Loy + Temp = 34 adds 56.
-	const TalkInputs carroll = makePlayer(0, 0, 6.65f, 7, 10, 13, 14, 10);
-	const TalkResult first = {.storedAccept = 32, .storedResist = 60, .reply = TalkRejected};
-	const TalkResult r = trainingTalk_backDown(&carroll, TalkPraise, TalkGesture3, &first);
-	ASSERT_INT_EQ(r.storedAccept, 88);
-	ASSERT_INT_EQ(r.accept, 113);
-	ASSERT_INT_EQ((int)r.reply, TalkPositive);
-}
-
 TEST(talk_plan_prefers_a_plain_positive_reply) {
 	// Olsen at 6.55 rejects praise but accepts criticism outright.
 	TalkInputs olsen = makePlayer(43, 32, 6.549f, 16, 11, 8, 16, 4);
@@ -84,16 +74,12 @@ TEST(talk_plan_prefers_a_plain_positive_reply) {
 	ASSERT_BOOL_EQ(plan.talk, true);
 	ASSERT_INT_EQ((int)plan.topic, TalkCriticise);
 	ASSERT_INT_EQ((int)plan.gesture, TalkNoGesture); // the gesture changes nothing
-	ASSERT_BOOL_EQ(plan.backDown, false);
 
-	// Kellyman's criticism is overused, so praise and back down.
+	// Kellyman's criticism is overused and praise is pushed back: no talk, as backing down can fail.
 	TalkInputs kellyman = makePlayer(35, 37, 6.549f, 10, 13, 12, 12, 7);
 	kellyman.recent[TalkCriticise] = 1;
 	plan = trainingTalk_plan(&kellyman);
-	ASSERT_INT_EQ((int)plan.topic, TalkPraise);
-	ASSERT_BOOL_EQ(plan.backDown, true);
-	ASSERT_INT_EQ(plan.result.accept, 116);
-	ASSERT_INT_EQ((int)plan.result.reply, TalkPositive);
+	ASSERT_BOOL_EQ(plan.talk, false);
 
 	// Olsen with criticism not offered by the game: no criticism planned.
 	olsen.unavailable[TalkCriticise] = true;
@@ -104,7 +90,7 @@ TEST(talk_plan_prefers_a_plain_positive_reply) {
 TEST(talk_plan_uses_a_gesture_only_when_it_flips_the_reply) {
 	// Criticism: A 42 + S 6 = 48 against R0 50; a +2 tone (+4) makes it positive.
 	TalkInputs close = makePlayer(42, 50, 6.53f, 10, 10, 1, 1, 20);
-	close.recent[TalkPraise] = 3; // praise: overused, and too few points to back down
+	close.recent[TalkPraise] = 3; // praise: overused
 	close.tone[TalkCriticise][TalkGesture2] = 1;
 	close.tone[TalkCriticise][TalkGesture1] = 2;
 	const TalkPlan plan = trainingTalk_plan(&close);
@@ -126,12 +112,13 @@ TEST(talk_reply_lines_are_classified) {
 	ASSERT_INT_EQ((int)reply, TalkRejected);
 	ASSERT_BOOL_EQ(trainingTalk_classifyReply(1840, &reply), true); // Carroll after backing down
 	ASSERT_INT_EQ((int)reply, TalkPositive);
+	ASSERT_BOOL_EQ(trainingTalk_classifyReply(17, &reply), true); // Owers after backing down
+	ASSERT_INT_EQ((int)reply, TalkRejected);
 	ASSERT_BOOL_EQ(trainingTalk_classifyReply(1699, &reply), false);
 }
 
 void trainingTalkTest_register(void) {
 	test_run("talk matches the logged talks", test_talk_matches_the_logged_talks);
-	test_run("talk back down adds the follow-up term", test_talk_back_down_adds_the_follow_up_term);
 	test_run(
 		"talk plan prefers a plain positive reply", test_talk_plan_prefers_a_plain_positive_reply
 	);

@@ -22,7 +22,7 @@ typedef struct TalkInputs {
 
 typedef struct TalkResult {
 	int accept, resist;             // after the bonus and gesture: the reply compares these
-	int storedAccept, storedResist; // as a follow-up starts from them (before the bonus and gesture)
+	int storedAccept, storedResist; // before the bonus and gesture
 	bool disagrees;                 // the player thinks the opposite of the talk (reason 345)
 	bool overused;                  // reason 457
 	TalkReply reply;
@@ -32,8 +32,7 @@ typedef struct TalkPlan {
 	bool talk; // false: nothing is predicted to be accepted
 	TalkTopic topic;
 	TalkGesture gesture;
-	bool backDown;     // push-back expected: back down (the top option) to end positively
-	TalkResult result; // the reply that ends the talk (after backing down, if any)
+	TalkResult result; // the predicted reply
 } TalkPlan;
 
 // A range of the player's reply line ids that mean the same reply.

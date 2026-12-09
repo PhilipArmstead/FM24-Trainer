@@ -19,16 +19,9 @@ extern const char *const talkGestureNames[TalkTopics][TalkGestures];
 
 TalkResult trainingTalk_evaluate(const TalkInputs *inputs, TalkTopic topic, TalkGesture gesture);
 
-// The reply after a push-back to `first` when the manager backs down (context 327).
-TalkResult trainingTalk_backDown(
-	const TalkInputs *inputs,
-	TalkTopic topic,
-	TalkGesture gesture,
-	const TalkResult *first
-);
-
-// The best talk the game offers: a positive reply, else praise then back down, else a questioned
-// acceptance. Within each, no gesture unless one changes the reply, then the widest margin.
+// The best talk the game offers: a positive reply, else a questioned acceptance. A talk predicted
+// to be pushed back is never planned: backing down was predicted wrongly and dropped morale.
+// Within each, no gesture unless one changes the reply, then the widest margin.
 TalkPlan trainingTalk_plan(const TalkInputs *inputs);
 
 // What the player's reply line means; false for a line not seen yet.

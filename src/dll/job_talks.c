@@ -293,7 +293,7 @@ static ConversationLine readLastLine(const uint8_t *conversation) {
 // The player's first reply line after `before` (an accepted talk adds a closing line after the
 // reply), if it is there yet.
 static bool hasReply(void *context) {
-	const ReplySearch *search = context;
+	ReplySearch *search = context;
 	uint8_t **lines[2] = {NULL, NULL};
 	if (!readConversationLines(search->conversation, lines)) {
 		return false;
@@ -308,6 +308,7 @@ static bool hasReply(void *context) {
 		if (!after) {
 			after = pointer == search->before;
 		} else if (line.speaker == search->player) {
+			search->heard = true;
 			search->talker->line = line.id;
 			if (trainingTalk_classifyReply(line.id, &search->talker->reply)) {
 				return true;
@@ -318,7 +319,7 @@ static bool hasReply(void *context) {
 }
 
 // Waits for the player's reply after `before` (the last line when the manager spoke).
-static bool awaitReply(const uint8_t *conversation, Talker *talker, const uint8_t *before) {
+static TalkOutcome awaitReply(const uint8_t *conversation, Talker *talker, const uint8_t *before) {
 	ReplySearch search = {
 		.conversation = conversation,
 		.before = before,
@@ -329,15 +330,15 @@ static bool awaitReply(const uint8_t *conversation, Talker *talker, const uint8_
 	const bool replied = poll_waitUntil(hasReply, &search, TalkReplyTimeoutMs, TalkReplyPollMs);
 	talker->replyWaitMs += poll_getMilliseconds() - started;
 	if (replied) {
-		return true;
+		return TalkOutcomeReplied;
 	}
 	log_message(
-		"training_talks: no reply from %s: conversation %p, last player line %u",
+		"training_talks: no known reply from %s: conversation %p, last player line %u",
 		talker->name,
 		(const void *)conversation,
-		talker->line
+		search.heard ? talker->line : 0
 	);
-	return false;
+	return search.heard ? TalkOutcomeUnknownReply : TalkOutcomeNoReply;
 }
 
 static int16_t getTopicId(const TalkTopic topic) {
@@ -366,7 +367,7 @@ static bool startConversation(const TalkPlanning *planning, const Talker *talker
 	return sendBatch(&batch);
 }
 
-// Starts the chat, greets, says the opener, backs down if the plan says so and ends the chat.
+// Starts the chat, greets, says the opener and ends the chat.
 static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 	const TalkPlan *plan = &talker->plan;
 	if (!startConversation(planning, talker)) {
@@ -388,16 +389,7 @@ static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 	if (!sendLine(planning, talker, opener)) {
 		return TalkOutcomeFailed;
 	}
-	TalkOutcome outcome =
-		awaitReply(conversation, talker, before) ? TalkOutcomeReplied : TalkOutcomeNoReply;
-	if (outcome == TalkOutcomeReplied && plan->backDown &&
-			(talker->reply == TalkRejected || talker->reply == TalkOverused)) {
-		before = readLastLine(conversation).line;
-		if (!sendLine(planning, talker, TalkLineBackDown)) {
-			return TalkOutcomeFailed;
-		}
-		outcome = awaitReply(conversation, talker, before) ? TalkOutcomeReplied : TalkOutcomeNoReply;
-	}
+	const TalkOutcome outcome = awaitReply(conversation, talker, before);
 	const bool accepted = outcome == TalkOutcomeReplied &&
 												(talker->reply == TalkPositive || talker->reply == TalkQuestioned);
 	const TalkPayload closing = buildParticipants(planning, talker);
@@ -486,6 +478,9 @@ static void describeOutcome(const Talker *t, char *out, const size_t size) {
 		case TalkOutcomeReplied:
 			(void)snprintf(out, size, "%s (line %u)", replyNames[t->reply], t->line);
 			break;
+		case TalkOutcomeUnknownReply:
+			(void)snprintf(out, size, "unknown reply (line %u)", t->line);
+			break;
 		case TalkOutcomeNoConversation: (void)snprintf(out, size, "the chat did not start"); break;
 		case TalkOutcomeNoReply: (void)snprintf(out, size, "no reply (last line %u)", t->line); break;
 		case TalkOutcomeFailed: (void)snprintf(out, size, "failed to send"); break;
@@ -515,12 +510,11 @@ static bool appendTalker(ByteBuffer *out, const Talker *t) {
 	(void)snprintf(scores, sizeof scores, "%d/%d", plan->result.accept, plan->result.resist);
 	return appendLine(
 		out,
-		"%-30s %6.2f  %-9s %-15s %-9s %-10s %-13s %s\n",
+		"%-30s %6.2f  %-9s %-15s %-10s %-13s %s\n",
 		t->name,
 		(double)t->inputs.rating,
 		plan->topic == TalkPraise ? "praise" : "criticise",
 		talkGestureNames[plan->topic][plan->gesture],
-		plan->backDown ? "yes" : "no",
 		replyNames[plan->result.reply],
 		scores,
 		held
@@ -530,12 +524,11 @@ static bool appendTalker(ByteBuffer *out, const Talker *t) {
 static bool formatTable(const TalkPlanning *planning, ByteBuffer *out) {
 	bool ok = appendLine(
 		out,
-		"%-30s %6s  %-9s %-15s %-9s %-10s %-13s %s\n",
+		"%-30s %6s  %-9s %-15s %-10s %-13s %s\n",
 		"Player",
 		"Rating",
 		"Talk",
 		"Gesture",
-		"Back down",
 		"Reply",
 		"Accept/resist",
 		"Held"

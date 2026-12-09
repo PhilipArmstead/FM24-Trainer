@@ -25,6 +25,7 @@ static const TalkReplyRange replies[] = {
 	{1840, 1840, TalkPositive},
 	{1842, 1842, TalkPositive},
 	{1847, 1847, TalkRejected},
+	{17, 17, TalkRejected}, // "Perhaps we should forget about this and move on?": ends the chat
 };
 
 // S: how far the rating supports the talk (positive) or contradicts it (negative).
@@ -82,30 +83,11 @@ trainingTalk_evaluate(const TalkInputs *inputs, const TalkTopic topic, const Tal
 	return r;
 }
 
-TalkResult trainingTalk_backDown(
-	const TalkInputs *inputs,
-	const TalkTopic topic,
-	const TalkGesture gesture,
-	const TalkResult *first
-) {
-	// A follow-up skips the judgement and overuse, so the reason and disagreement are gone.
-	const int sum = inputs->professionalism + inputs->loyalty + inputs->temperament;
-	TalkResult r = {
-		.storedAccept = first->storedAccept + 100 * sum / 60,
-		.storedResist = first->storedResist,
-	};
-	finishReply(inputs, topic, gesture, &r);
-	return r;
-}
-
 static int rankPlan(const TalkPlan *plan) {
 	if (!plan->talk) {
 		return TalkPlanNone;
 	}
-	if (plan->result.reply == TalkQuestioned) {
-		return TalkPlanQuestioned;
-	}
-	return plan->backDown ? TalkPlanBackDown : TalkPlanPositive;
+	return plan->result.reply == TalkQuestioned ? TalkPlanQuestioned : TalkPlanPositive;
 }
 
 static bool isBetterPlan(const TalkPlan *candidate, const TalkPlan *best) {
@@ -131,13 +113,7 @@ TalkPlan trainingTalk_plan(const TalkInputs *inputs) {
 				.gesture = (TalkGesture)gesture,
 				.result = trainingTalk_evaluate(inputs, (TalkTopic)topic, (TalkGesture)gesture),
 			};
-			TalkReply reply = candidate.result.reply;
-			if (topic == TalkPraise && (reply == TalkRejected || reply == TalkOverused)) {
-				candidate.backDown = true;
-				candidate.result =
-					trainingTalk_backDown(inputs, (TalkTopic)topic, (TalkGesture)gesture, &candidate.result);
-			}
-			reply = candidate.result.reply;
+			const TalkReply reply = candidate.result.reply;
 			candidate.talk = reply == TalkPositive || reply == TalkQuestioned;
 			if (candidate.talk && isBetterPlan(&candidate, &best)) {
 				best = candidate;
