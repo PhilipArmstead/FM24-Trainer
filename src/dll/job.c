@@ -44,6 +44,7 @@ bool job_parse(char *text, Job *job) {
 												: job->command == JobPerfectIntake || job->command == JobMatchExperience
 													? job->enabled != JobSwitchUnset
 												: job->command == JobScheduleCopy ? job->hasTeam
+												: job->command == JobPredictMatch ? true
 																													: false;
 	// A team only means something to schedule_copy.
 	if (!complete || job->hasTeam != (job->command == JobScheduleCopy)) {
@@ -81,6 +82,7 @@ static JobCommand parseCommand(const char *value) {
 		{"match_experience", JobMatchExperience},
 		{"schedule_teams", JobScheduleTeams},
 		{"schedule_copy", JobScheduleCopy},
+		{"predict_match", JobPredictMatch},
 	};
 	for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
 		if (strcmp(value, commands[i].name) == 0) {

@@ -1,0 +1,22 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The watched match's record: kick-off plus every change applied so far, as serialised match bytes.
+// A hook on the session's serialise call keeps a copy each time the session applies changes (on
+// the game's thread), so it holds the latest record from the first change after it is enabled.
+#pragma once
+
+#include "types/buffer.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+
+// Installs the hook (pausing the game's threads) unless it is in already; false if it can't.
+bool matchRecord_enable(void);
+
+// Copies the latest record to `out` (replacing its contents), with the tick of its latest change
+// (MatchNoTick if none) and how many changes it holds. False if none has been recorded yet or
+// memory runs out.
+bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes);

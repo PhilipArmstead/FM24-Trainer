@@ -95,3 +95,12 @@ typedef void (*ScheduleWeekSendFn)(uint8_t *week, void *sender, uint32_t date, u
 typedef uint8_t *(*ScheduleWeekInitFn)(uint8_t *week);
 typedef bool (*TeamUsesSecondSeasonFn)(uint8_t *team);
 typedef bool (*PersonWriteFn)(uint8_t *person, uint8_t *output, void *zero);
+
+// Matches (RvaMatch*, RvaDataBufferCtor).
+typedef char (*MatchSerializeFn)(uint8_t *match, uint8_t *stream, int64_t zero);
+typedef void (*DataBufferCtorFn)(uint8_t *buffer);
+typedef uint8_t *(*MatchCreateFn)(void);
+typedef char (*MatchDeserializeFn)(uint8_t *match, uint8_t *stream, int64_t zero);
+typedef void (*MatchPrepareFn)(uint8_t *match, int64_t zero);
+typedef int (*MatchRunFn)(uint8_t *match, int mode, int untilTick);
+typedef void (*MatchDeleteFn)(uint8_t *match, int free); // vtable slot 0

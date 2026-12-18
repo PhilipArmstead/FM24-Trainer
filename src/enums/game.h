@@ -70,6 +70,17 @@ enum GameFunction {
 	RvaScheduleWeekInit = 0x42CA620, // a default week (week): no modules, dated 1 Jan 1900
 	// Whether a team's season runs on ClubSeason's second set of dates (team).
 	RvaTeamUsesSecondSeason = 0x1D5A900,
+	// The live match (knowledge base: "FM24 Live Match State and Interventions"). Each time a watched
+	// match's session applies changes, it serialises a scratch match holding kick-off plus every
+	// change so far into its DataBuffer with this call; replaying those bytes reproduces the match.
+	RvaMatchSerializeCall = 0x12D10B3, // in MATCH_SESSION__apply_changes_and_broadcast
+	RvaMatchSerialize = 0x1AC76A0,     // (match, stream, 0); refuses once the match has kicked off
+	// Loading and playing a match, as the match harness does.
+	RvaDataBufferCtor = 0x19253A0,   // (buffer)
+	RvaMatchCreate = 0x1A8FAF0,      // a new, empty GAME_MATCH
+	RvaMatchDeserialize = 0x1AC7840, // (match, input stream, 0)
+	RvaMatchPrepare = 0x1A92070,     // jmp thunk: (match, 0)
+	RvaMatchRun = 0x1A98930,         // (match, MatchRunToEnd, -1)
 };
 
 // Game data.
@@ -150,6 +161,43 @@ enum MatchExperienceLayout {
 	PlayerMatchPoints = 0x1AE,     // u16: match experience points this period
 	PlayerLastMatchPoints = 0x1B0, // i16: last period's points, the total the development bands
 	PlayerAbilityCapTier = 0x263,  // u8, 1-5: caps CA growth at 0.70/0.75/0.85/0.95 x PA, or none
+};
+
+// The match session's record, the streams the game serialises through and the match objects the
+// prediction reads (match harness: game.h, match_stats.c).
+enum MatchLayout {
+	// The serialise call's stream is the session's output stream (session +112); the shared buffer
+	// both its streams use sits at session +96.
+	StreamSharedBuffer = -16,
+	SharedBegin = 8,     // u8 *
+	SharedEnd = 16,      // u8 *
+	SharedCapacity = 24, // u8 *
+	SharedPosition = 32, // u32: bytes written
+	// A DataBuffer as the game lays it out: [0] vtable, [1] shared buffer, [2] input stream, [3]
+	// output stream, plus slack. A stream's error code is a u32 at +16.
+	DataBufferShared = 8,
+	DataBufferInput = 16,
+	DataBufferSize = 96,
+	StreamError = 16,
+	MatchChanges = 1872, // vector<TACTIC_CHANGE *>: {start, end}
+	ChangeTick = 8,      // i32: the tick it applies at, -1 for none
+	MatchClock = 2536,   // u32, 4 ticks per second
+	MatchFlags = 2724,   // u32
+	MatchFinishedFlag = 0x4,
+	MatchTeamHome = 52728, // MATCH_TEAM *
+	MatchTeamAway = 52736,
+	MatchRunToEnd = 1, // GAME_MATCH__Run's mode
+	TeamGoals = 0x248,
+	TeamManager = 312, // the manager: u32 flags at ManagerFlags
+	ManagerFlags = 7600,
+	ManagerHumanInControl = 0x1,
+	TeamPlayers = 376,     // MATCH_PLAYER *[TeamPlayerCount]
+	TeamPlayerCount = 962, // i8: the matchday squad, substitutes included
+	PlayerStats = 5856,    // GAME_MATCH_PLAYER_STATS *
+	StatsPerson = 16,      // i32: -1 if not in the squad
+	StatsYellowCards = 154,
+	StatsRedCards = 155,
+	StatsInjuredOffMinute = 164, // u8: the minute he went off injured, 0 if he didn't
 };
 
 // fm.exe's per-thread storage.

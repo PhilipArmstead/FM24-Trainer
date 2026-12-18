@@ -11,6 +11,7 @@ typedef enum JobCommand {
 	JobMatchExperience, // turn the max match experience on or off
 	JobScheduleTeams,   // list the human clubs' teams whose training week can be copied
 	JobScheduleCopy,    // copy a team's current training week onto the rest of its season
+	JobPredictMatch,    // replay the watched match's record and report its ending
 } JobCommand;
 
 typedef enum JobSwitch {

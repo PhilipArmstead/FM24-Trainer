@@ -44,6 +44,12 @@ static const Signature signatures[] = {
 		"team_uses_second_season",
 		"\x56\x57\x53\x48\x83\xEC\x20\x48\x89"
 	),
+	SIGNATURE(RvaMatchSerialize, "match_serialize", "\x41\x56\x56\x57\x55\x53\x48\x83\xEC"),
+	SIGNATURE(RvaDataBufferCtor, "data_buffer_ctor", "\x55\x56\x57\x53\x48\x83\xEC\x38\x48"),
+	SIGNATURE(RvaMatchCreate, "match_create", "\x48\x83\xEC\x28\x48\x8B\x05\xC5\x8C"),
+	SIGNATURE(RvaMatchDeserialize, "match_deserialize", "\x41\x56\x56\x57\x53\x48\x83\xEC\x38"),
+	SIGNATURE_THUNK(RvaMatchPrepare, "match_prepare", "\x56\x57\x48\x83\xEC\x28\x48\x89\xCE"),
+	SIGNATURE(RvaMatchRun, "match_run", "\x41\x57\x41\x56\x41\x55\x41\x54\x56"),
 };
 
 static uint8_t *base;

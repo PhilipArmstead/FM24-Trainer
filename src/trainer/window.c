@@ -38,7 +38,14 @@ static const wchar_t introduction[] =
 	L"to the end of its season, as the training calendar's paste would: the week's match sessions\r\n"
 	L"are left out and the game fits each week around its own fixtures. Every later week's "
 	L"schedule\r\n"
-	L"is replaced.";
+	L"is replaced.\r\n\r\n"
+	L"Predict match ending: replays the match you are watching from its kick-off and every change\r\n"
+	L"made so far (shouts, substitutions, team talks, yours and the AI's), and shows how it ends "
+	L"if\r\n"
+	L"nothing else changes: the score, cards and players injured off for each side. The trainer\r\n"
+	L"records a match once its DLL is loaded, so click any button before kick-off (or the match "
+	L"is\r\n"
+	L"recorded from its next change). A replay takes a few seconds.";
 
 // The text runTalks hands to the window, or NULL. One job runs at a time (the button is disabled
 // meanwhile), and posting WindowTalksDone orders the write before the window reads it.
@@ -56,6 +63,8 @@ static ByteBuffer teamsText;
 static bool teamsTextComplete;
 static uint32_t copyTeam;
 static char copyReply[ProtocolResultLength];
+// The same for the prediction (the button is disabled).
+static char predictReply[ProtocolResultLength];
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void createControls(HWND window);
@@ -75,6 +84,9 @@ static void showTeams(HWND window);
 static void startCopy(HWND window);
 static DWORD WINAPI runCopy(LPVOID parameter);
 static void showCopyResult(HWND window);
+static void startPrediction(HWND window);
+static DWORD WINAPI runPrediction(LPVOID parameter);
+static void showPrediction(HWND window);
 static void showStatus(HWND window, const char *utf8);
 
 int window_run(HINSTANCE instance, const int show) {
@@ -150,6 +162,8 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 				startTeams(window);
 			} else if (LOWORD(wParam) == WindowScheduleButton && HIWORD(wParam) == BN_CLICKED) {
 				startCopy(window);
+			} else if (LOWORD(wParam) == WindowPredictButton && HIWORD(wParam) == BN_CLICKED) {
+				startPrediction(window);
 			}
 			return 0;
 		case WindowTalksDone:
@@ -160,6 +174,7 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WindowExperienceDone: showExperienceResult(window); return 0;
 		case WindowScheduleTeamsDone: showTeams(window); return 0;
 		case WindowScheduleCopyDone: showCopyResult(window); return 0;
+		case WindowPredictDone: showPrediction(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -203,6 +218,7 @@ static void createControls(HWND window) {
 	createControl(
 		window, L"BUTTON", L"Copy week to rest of season", BS_PUSHBUTTON, WindowScheduleButton
 	);
+	createControl(window, L"BUTTON", L"Predict match ending", BS_PUSHBUTTON, WindowPredictButton);
 	HWND results = createControl(
 		window,
 		L"EDIT",
@@ -252,6 +268,14 @@ static void layOutControls(HWND window) {
 		WindowMargin * 2 + WindowComboWidth,
 		scheduleTop,
 		WindowScheduleButtonWidth,
+		WindowButtonHeight,
+		TRUE
+	);
+	MoveWindow(
+		GetDlgItem(window, WindowPredictButton),
+		WindowMargin * 3 + WindowComboWidth + WindowScheduleButtonWidth,
+		scheduleTop,
+		WindowPredictButtonWidth,
 		WindowButtonHeight,
 		TRUE
 	);
@@ -512,6 +536,35 @@ static DWORD WINAPI runCopy(LPVOID parameter) {
 static void showCopyResult(HWND window) {
 	showStatus(window, copyReply);
 	EnableWindow(GetDlgItem(window, WindowScheduleButton), TRUE);
+}
+
+static void startPrediction(HWND window) {
+	EnableWindow(GetDlgItem(window, WindowPredictButton), FALSE);
+	SetDlgItemTextW(window, WindowStatusLabel, L"Replaying the match...");
+	HANDLE thread = CreateThread(NULL, 0, runPrediction, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(predictReply, sizeof predictReply, "error: cannot start the prediction");
+		showPrediction(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runPrediction(LPVOID parameter) {
+	client_predictMatch(predictReply, sizeof predictReply);
+	(void)PostMessageW(parameter, WindowPredictDone, 0, 0);
+	return 0;
+}
+
+// The line is longer than the status label, so the box shows it too.
+static void showPrediction(HWND window) {
+	showStatus(window, predictReply);
+	wchar_t *text = window_convertToDisplayText(predictReply);
+	if (text) {
+		SetDlgItemTextW(window, WindowResultsBox, text);
+		free(text);
+	}
+	EnableWindow(GetDlgItem(window, WindowPredictButton), TRUE);
 }
 
 // Shows a UTF-8 result line as the status.

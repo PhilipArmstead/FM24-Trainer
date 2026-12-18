@@ -9,6 +9,7 @@
 #include "dll/game.h"
 #include "dll/job.h"
 #include "dll/log.h"
+#include "dll/match_record.h"
 #include "enums/protocol.h"
 
 #include <string.h>
@@ -56,6 +57,7 @@ static void runJob(char *text) {
 		case JobMatchExperience: job_setMatchExperience(&job); break;
 		case JobScheduleTeams: job_listScheduleTeams(&job); break;
 		case JobScheduleCopy: job_copySchedule(&job); break;
+		case JobPredictMatch: job_predictMatch(&job); break;
 	}
 }
 
@@ -94,6 +96,9 @@ static DWORD WINAPI runWorker(LPVOID parameter) {
 	if (!game_init()) {
 		return 1;
 	}
+	// The recorder only sees changes applied after it is in, so it goes in as soon as possible; if it
+	// can't, predict_match tries again.
+	(void)matchRecord_enable();
 	// One instance: trainers queue for it. FILE_FLAG_FIRST_PIPE_INSTANCE keeps a second copy of
 	// this version (loaded from another folder) from serving the same pipe.
 	HANDLE pipe = CreateNamedPipeW(

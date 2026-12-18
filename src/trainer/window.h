@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The trainer's window: a "Hold training talks" button, a status line and the talk table.
+// The trainer's window: the "Hold training talks" button, the youth intake and match experience
+// checkboxes, the training schedule copy (team list and button), the "Predict match ending" button,
+// a status line and a results box.
 #pragma once
 
 #include <stdbool.h>

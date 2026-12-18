@@ -93,6 +93,10 @@ void client_copySchedule(const uint32_t team, char *reply, const size_t size) {
 	client_submit(TRAINER_PIPE_NAME, job, ClientScheduleCopyTimeoutMs, reply, size);
 }
 
+void client_predictMatch(char *reply, const size_t size) {
+	client_submit(TRAINER_PIPE_NAME, "command=predict_match\n", ClientPredictTimeoutMs, reply, size);
+}
+
 // Submits the command with "output=" a new temporary file; `out` gets the result line and, if the
 // DLL wrote the file, a blank line and its contents. Returns false only if memory runs out.
 static bool submitWithOutput(

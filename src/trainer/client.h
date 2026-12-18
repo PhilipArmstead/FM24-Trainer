@@ -48,3 +48,7 @@ bool client_listScheduleTeams(ByteBuffer *out);
 // Copies the team's (TeamIndex) current training week onto the rest of its season, injecting the
 // DLL if needed; the result line goes to `reply`.
 void client_copySchedule(uint32_t team, char *reply, size_t size);
+
+// Replays the watched match's record and predicts its ending, injecting the DLL if needed; the
+// result line goes to `reply`.
+void client_predictMatch(char *reply, size_t size);

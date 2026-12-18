@@ -13,6 +13,7 @@ enum WindowControl {
 	WindowExperienceCheckbox,
 	WindowScheduleTeamCombo,
 	WindowScheduleButton,
+	WindowPredictButton,
 };
 
 enum WindowScheduleItem {
@@ -29,6 +30,7 @@ enum WindowLayout {
 	WindowComboWidth = 260,
 	WindowComboListHeight = 240, // the combo box with its list open
 	WindowScheduleButtonWidth = 230,
+	WindowPredictButtonWidth = 180,
 	WindowFontHeight = -13, // Consolas at 10 pt on a 96 dpi screen
 };
 
@@ -40,4 +42,5 @@ enum WindowMessage {
 													 // experienceReply
 	WindowScheduleTeamsDone, // the team list has arrived: it is in window.c's teamsText
 	WindowScheduleCopyDone,  // the copy has finished: its result is in window.c's copyReply
+	WindowPredictDone,       // the prediction has finished: its result is in window.c's predictReply
 };

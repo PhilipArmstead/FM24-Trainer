@@ -1,0 +1,105 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#include "dll/match_record.h"
+
+#include "common/buffer.h"
+#include "common/match_prediction.h"
+#include "dll/freeze.h"
+#include "dll/game.h"
+#include "dll/hook.h"
+#include "dll/log.h"
+#include "enums/game.h"
+#include "enums/match.h"
+
+#include <string.h>
+#include <windows.h>
+
+
+static CallHook serializeHook = {RvaMatchSerializeCall, RvaMatchSerialize, NULL};
+static bool enabled; // the job thread's alone
+
+// The latest record, written on the game's thread and read on the job thread.
+static SRWLOCK recordLock = SRWLOCK_INIT;
+static ByteBuffer record;
+static uint32_t recordTick = (uint32_t)MatchNoTick;
+static size_t recordChanges;
+
+static void installHook(void *context);
+static char onSerialize(uint8_t *match, uint8_t *stream, int64_t zero);
+static void keepRecord(const uint8_t *match, const uint8_t *stream);
+
+bool matchRecord_enable(void) {
+	if (enabled) {
+		return true;
+	}
+	bool installed = false;
+	if (freeze_run(installHook, &installed) != FreezeOk || !installed) {
+		log_message("match recorder: cannot install its hook");
+		return false;
+	}
+	enabled = true;
+	log_message("match recorder on");
+	return true;
+}
+
+bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes) {
+	AcquireSRWLockShared(&recordLock);
+	buffer_clear(out);
+	const bool ok = record.length && buffer_append(out, record.data, record.length);
+	*tick = recordTick;
+	*changes = recordChanges;
+	ReleaseSRWLockShared(&recordLock);
+	return ok;
+}
+
+static void installHook(void *context) {
+	*(bool *)context = hook_installCall(&serializeHook, (VoidFn)onSerialize);
+}
+
+// Runs on the game's thread in place of the session's serialise call.
+static char onSerialize(uint8_t *match, uint8_t *stream, const int64_t zero) {
+	const char ok = ((MatchSerializeFn)game_getFunction(RvaMatchSerialize))(match, stream, zero);
+	if (ok) {
+		keepRecord(match, stream);
+	}
+	return ok;
+}
+
+static void keepRecord(const uint8_t *match, const uint8_t *stream) {
+	const uint8_t *shared = NULL;
+	const uint8_t *begin = NULL;
+	uint32_t size = 0;
+	memcpy(&shared, stream + StreamSharedBuffer, sizeof shared);
+	if (shared) {
+		memcpy(&begin, shared + SharedBegin, sizeof begin);
+		memcpy(&size, shared + SharedPosition, sizeof size);
+	}
+	if (!matchPrediction_isRecord(begin, size)) {
+		log_message("match recorder: the session's buffer holds no match record");
+		return;
+	}
+	// The scratch match it serialised holds the changes the record carries.
+	const uint8_t *const *change = NULL;
+	const uint8_t *const *end = NULL;
+	memcpy(&change, match + MatchChanges, sizeof change);
+	memcpy(&end, match + MatchChanges + sizeof change, sizeof end);
+	uint32_t tick = (uint32_t)MatchNoTick;
+	size_t count = 0;
+	for (; change && change < end; ++change, ++count) {
+		int32_t at = 0;
+		memcpy(&at, *change + ChangeTick, sizeof at);
+		if (at >= 0 && (tick == (uint32_t)MatchNoTick || (uint32_t)at > tick)) {
+			tick = (uint32_t)at;
+		}
+	}
+	AcquireSRWLockExclusive(&recordLock);
+	buffer_clear(&record);
+	if (buffer_append(&record, begin, size)) {
+		recordTick = tick;
+		recordChanges = count;
+	} else {
+		log_message("match recorder: out of memory keeping a %u-byte record", (unsigned)size);
+	}
+	ReleaseSRWLockExclusive(&recordLock);
+}

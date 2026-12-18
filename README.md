@@ -76,6 +76,15 @@ training calendar's paste, the week's match sessions are left out and the game
 fits each week's sessions around its own fixtures. If the game holds no
 schedule for this week yet, open the team's training calendar first.
 
+Click **Predict match ending** while watching a match to see how it ends if
+nothing else changes: the score, yellow and red cards, and players injured off
+for each side. The game keeps a match as its kick-off plus every change made
+since (shouts, substitutions, team talks, yours and the AI's) and replays it
+exactly; the trainer copies that record each time a change is applied and plays
+it to the end in a few seconds. The recording starts when the trainer's DLL is
+loaded, so click any button before kick-off; otherwise the match is recorded
+from its next change.
+
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding
 the game while the DLL loads makes the trainer time out.
