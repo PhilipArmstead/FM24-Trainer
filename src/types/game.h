@@ -104,6 +104,7 @@ typedef char (*MatchDeserializeFn)(uint8_t *match, uint8_t *stream, int64_t zero
 typedef void (*MatchPrepareFn)(uint8_t *match, int64_t zero);
 typedef int (*MatchRunFn)(uint8_t *match, int mode, int untilTick);
 typedef void (*MatchDeleteFn)(uint8_t *match, int free); // vtable slot 0
+typedef void (*MatchCopyFn)(uint8_t *copy, const uint8_t *match);
 typedef uint8_t *(*GameNewFn)(size_t bytes);
 typedef uint8_t *(*ShoutCreateFn)(uint8_t *change);
 typedef uint8_t *(*PoolAllocateFn)(uint8_t *pool, size_t bytes);

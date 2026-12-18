@@ -50,6 +50,7 @@ static const Signature signatures[] = {
 	SIGNATURE(RvaMatchDeserialize, "match_deserialize", "\x41\x56\x56\x57\x53\x48\x83\xEC\x38"),
 	SIGNATURE_THUNK(RvaMatchPrepare, "match_prepare", "\x56\x57\x48\x83\xEC\x28\x48\x89\xCE"),
 	SIGNATURE(RvaMatchRun, "match_run", "\x41\x57\x41\x56\x41\x55\x41\x54\x56"),
+	SIGNATURE(RvaMatchCopy, "match_copy", "\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53"),
 	SIGNATURE(RvaGameNew, "game_new", "\x40\x53\x48\x83\xEC\x20\x48\x8B\xD9"),
 	SIGNATURE(RvaShoutCreate, "shout_create", "\x56\x48\x83\xEC\x20\x48\x89\xCE\xC7"),
 	SIGNATURE(RvaPoolAllocate, "pool_allocate", "\x41\x56\x56\x57\x53\x48\x83\xEC\x28"),

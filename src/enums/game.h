@@ -80,7 +80,10 @@ enum GameFunction {
 	RvaMatchCreate = 0x1A8FAF0,      // a new, empty GAME_MATCH
 	RvaMatchDeserialize = 0x1AC7840, // (match, input stream, 0)
 	RvaMatchPrepare = 0x1A92070,     // jmp thunk: (match, 0)
-	RvaMatchRun = 0x1A98930,         // (match, MatchRunToEnd, -1)
+	RvaMatchRun = 0x1A98930,         // (match, MatchRunToEnd, until tick or -1)
+	// (copy from RvaMatchCreate, match): a deep copy that plays on as the original would, as the
+	// viewer's highlight snapshots (sub_141279140).
+	RvaMatchCopy = 0x1ACE9C0,
 	// Queuing a touchline shout in the session (knowledge base: "FM24 Live Match State and
 	// Interventions", Phase 2, milestone 2).
 	RvaGameNew = 0x54E8A4C, // operator new (bytes): what the game deletes changes with
@@ -194,6 +197,7 @@ enum MatchLayout {
 	MatchClock = 2536,   // u32, 4 ticks per second
 	MatchFlags = 2724,   // u32
 	MatchFinishedFlag = 0x4,
+	MatchRng = 58320,      // u64: the match's random state, which any divergence changes
 	MatchTeamHome = 52728, // MATCH_TEAM *
 	MatchTeamAway = 52736,
 	MatchRunToEnd = 1, // GAME_MATCH__Run's mode
