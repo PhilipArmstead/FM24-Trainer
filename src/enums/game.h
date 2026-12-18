@@ -197,7 +197,6 @@ enum MatchLayout {
 	MatchClock = 2536,   // u32, 4 ticks per second
 	MatchFlags = 2724,   // u32
 	MatchFinishedFlag = 0x4,
-	MatchRng = 58320,      // u64: the match's random state, which any divergence changes
 	MatchTeamHome = 52728, // MATCH_TEAM *
 	MatchTeamAway = 52736,
 	MatchRunToEnd = 1, // GAME_MATCH__Run's mode

@@ -13,3 +13,8 @@
 // Pauses every other thread of the process where it is blocked in a system call (so it holds no
 // lock half-way), runs `work(context)` on a new thread and resumes them all afterwards.
 FreezeResult freeze_run(FreezeWorkFn work, void *context);
+
+// Keeps freezes out (they wait) while the caller runs game code that never blocks in the kernel,
+// such as a match replay, which a freeze could never pause.
+void freeze_hold(void);
+void freeze_release(void);

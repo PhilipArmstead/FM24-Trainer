@@ -79,54 +79,6 @@ TEST(prediction_reports_a_record_without_changes_and_an_unfinished_replay) {
 	);
 }
 
-TEST(prediction_compares_endings_by_path) {
-	const MatchPrediction a = {
-		.home = {.goals = 1, .yellowCards = 2},
-		.away = {.goals = 2, .injuredOff = 1},
-		.finished = true,
-		.clock = 24419,
-		.rng = 0x44111f9513ee7594ULL,
-	};
-	MatchPrediction b = a;
-	b.recordTick = 100; // where the record ends doesn't matter
-	b.changes = 9;
-	ASSERT_BOOL_EQ(matchPrediction_isSameEnding(&a, &b), true);
-	b = a;
-	b.rng ^= 1; // same score, another path
-	ASSERT_BOOL_EQ(matchPrediction_isSameEnding(&a, &b), false);
-	b = a;
-	b.clock += 1;
-	ASSERT_BOOL_EQ(matchPrediction_isSameEnding(&a, &b), false);
-	b = a;
-	b.away.injuredOff = 0;
-	ASSERT_BOOL_EQ(matchPrediction_isSameEnding(&a, &b), false);
-	b = a;
-	b.finished = false;
-	ASSERT_BOOL_EQ(matchPrediction_isSameEnding(&a, &b), false);
-}
-
-TEST(prediction_reports_the_mid_match_check) {
-	const MatchCheck check = {
-		.fromTick = 13154, // 54:48
-		.copies = 7,
-		.agreeing = 7,
-		.threads = 7,
-		.fullMs = 3100,
-		.pauseMs = 1700,
-		.copiesMs = 1500,
-	};
-	char tail[256];
-	matchPrediction_formatCheck(&check, tail, sizeof tail);
-	ASSERT_BOOL_EQ(
-		strcmp(
-			tail,
-			"; mid-match check from 54:48: 7 of 7 copies agree (full replay 3100 ms; pause 1700 ms, "
-			"then copies 1500 ms on 7 threads)"
-		) == 0,
-		true
-	);
-}
-
 void matchPredictionTest_register(void) {
 	test_run("prediction accepts a match record", test_prediction_accepts_a_match_record);
 	test_run("prediction rejects what is not a record", test_prediction_rejects_what_is_not_a_record);
@@ -134,8 +86,6 @@ void matchPredictionTest_register(void) {
 		"prediction reports the ending and the record",
 		test_prediction_reports_the_ending_and_the_record
 	);
-	test_run("prediction compares endings by path", test_prediction_compares_endings_by_path);
-	test_run("prediction reports the mid-match check", test_prediction_reports_the_mid_match_check);
 	test_run(
 		"prediction reports a record without changes and an unfinished replay",
 		test_prediction_reports_a_record_without_changes_and_an_unfinished_replay

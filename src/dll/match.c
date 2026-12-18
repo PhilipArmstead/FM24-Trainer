@@ -4,7 +4,6 @@
 #include "dll/match.h"
 
 #include "dll/game.h"
-#include "dll/log.h"
 #include "enums/game.h"
 #include "enums/match.h"
 
@@ -19,19 +18,6 @@ static uint8_t *inputBuffer;
 static void setInput(uint8_t *buffer, uint8_t *bytes, size_t size);
 static void readSide(const uint8_t *team, MatchSide *side);
 static const uint8_t *readPointer(const uint8_t *base, ptrdiff_t offset);
-
-bool match_playToEnd(ByteBuffer *bytes, MatchPrediction *out) {
-	game_initThread();
-	uint8_t *match = match_load(bytes);
-	if (!match) {
-		log_message("match: the record does not load");
-		return false;
-	}
-	match_run(match, MatchNoTick);
-	match_read(match, out);
-	match_delete(match);
-	return true;
-}
 
 uint8_t *match_load(ByteBuffer *bytes) {
 	if (!inputBuffer) {
@@ -80,8 +66,6 @@ void match_read(const uint8_t *match, MatchPrediction *out) {
 	uint32_t flags = 0;
 	memcpy(&flags, match + MatchFlags, sizeof flags);
 	out->finished = (flags & MatchFinishedFlag) != 0;
-	memcpy(&out->clock, match + MatchClock, sizeof out->clock);
-	memcpy(&out->rng, match + MatchRng, sizeof out->rng);
 }
 
 // The scalar deleting destructor (vtable slot 0), as the game's session uses.

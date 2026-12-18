@@ -14,36 +14,6 @@ bool matchPrediction_isRecord(const uint8_t *bytes, const size_t size) {
 				 bytes[MatchRecordMarkOffset] == MatchRecordMark;
 }
 
-bool matchPrediction_isSameEnding(const MatchPrediction *a, const MatchPrediction *b) {
-	const MatchSide *sides[2][2] = {{&a->home, &a->away}, {&b->home, &b->away}};
-	for (int i = 0; i < 2; ++i) {
-		const MatchSide *x = sides[0][i];
-		const MatchSide *y = sides[1][i];
-		if (x->goals != y->goals || x->yellowCards != y->yellowCards || x->redCards != y->redCards ||
-				x->injuredOff != y->injuredOff) {
-			return false;
-		}
-	}
-	return a->finished == b->finished && a->clock == b->clock && a->rng == b->rng;
-}
-
-void matchPrediction_formatCheck(const MatchCheck *check, char *out, const size_t size) {
-	(void)snprintf(
-		out,
-		size,
-		"; mid-match check from %u:%02u: %u of %u copies agree (full replay %u ms; pause %u ms, then "
-		"copies %u ms on %u threads)",
-		(unsigned)(check->fromTick / MatchTicksPerMinute),
-		(unsigned)(check->fromTick / (MatchTicksPerMinute / 60) % 60),
-		check->agreeing,
-		check->copies,
-		check->fullMs,
-		check->pauseMs,
-		check->copiesMs,
-		check->threads
-	);
-}
-
 void matchPrediction_formatResult(const MatchPrediction *prediction, char *out, const size_t size) {
 	const MatchSide *home = &prediction->home;
 	const MatchSide *away = &prediction->away;

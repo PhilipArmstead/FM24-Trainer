@@ -16,6 +16,7 @@ enum MatchRecord {
 	MatchTicksPerMinute = 240,
 	MatchNoTick = -1,
 	MatchPredictLineLength = 256,
+	MatchPauseWaitMs = 60000, // a rebuild replays at most a whole match (about 3 s)
 };
 
 // Touchline shout codes (knowledge base: "FM24 Touchline Shouts"), and the test job's limits.

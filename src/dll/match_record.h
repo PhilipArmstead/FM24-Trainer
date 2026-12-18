@@ -13,10 +13,11 @@
 #include <stdint.h>
 
 
-// Installs the hook (pausing the game's threads) unless it is in already; false if it can't.
+// Installs the hook (pausing the game's threads) and starts the paused match's rebuilding (see
+// match_pause.h) unless both are in already; false if either can't.
 bool matchRecord_enable(void);
 
 // Copies the latest record to `out` (replacing its contents), with the tick of its latest change
-// (MatchNoTick if none) and how many changes it holds. False if none has been recorded yet or
-// memory runs out.
-bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes);
+// (MatchNoTick if none), how many changes it holds and its generation (counting from 1). False if
+// none has been recorded yet or memory runs out.
+bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes, uint64_t *generation);

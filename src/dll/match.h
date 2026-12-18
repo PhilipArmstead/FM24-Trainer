@@ -11,11 +11,7 @@
 #include <stdint.h>
 
 
-// Loads `bytes` into a new match on the job thread, plays it to the end and fills `out`'s ending
-// (not its record fields); false, with a log line, if the bytes don't load.
-bool match_playToEnd(ByteBuffer *bytes, MatchPrediction *out);
-
-// The record's match, loaded and ready to play (job thread only); NULL if it doesn't load.
+// The record's match, loaded and ready to play (one thread at a time); NULL if it doesn't load.
 uint8_t *match_load(ByteBuffer *bytes);
 // Plays on until the clock reaches `untilTick` (before that tick plays), or to the end if -1.
 void match_run(uint8_t *match, int32_t untilTick);

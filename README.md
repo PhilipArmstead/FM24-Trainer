@@ -80,8 +80,9 @@ Click **Predict match ending** while watching a match to see how it ends if
 nothing else changes: the score, yellow and red cards, and players injured off
 for each side. The game keeps a match as its kick-off plus every change made
 since (shouts, substitutions, team talks, yours and the AI's) and replays it
-exactly; the trainer copies that record each time a change is applied and plays
-it to the end in a few seconds. The recording starts when the trainer's DLL is
+exactly; the trainer copies that record each time a change is applied, replays
+it up to that change in the background and, when you click, plays only the rest
+of the match. The recording starts when the trainer's DLL is
 loaded, so click any button before kick-off; otherwise the match is recorded
 from its next change.
 

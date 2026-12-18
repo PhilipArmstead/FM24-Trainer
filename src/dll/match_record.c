@@ -9,6 +9,7 @@
 #include "dll/game.h"
 #include "dll/hook.h"
 #include "dll/log.h"
+#include "dll/match_pause.h"
 #include "dll/match_shout.h"
 #include "enums/game.h"
 #include "enums/match.h"
@@ -25,6 +26,7 @@ static SRWLOCK recordLock = SRWLOCK_INIT;
 static ByteBuffer record;
 static uint32_t recordTick = (uint32_t)MatchNoTick;
 static size_t recordChanges;
+static uint64_t recordGeneration;
 
 static void installHook(void *context);
 static char onSerialize(uint8_t *match, uint8_t *stream, int64_t zero);
@@ -32,7 +34,7 @@ static void keepRecord(const uint8_t *match, const uint8_t *stream);
 
 bool matchRecord_enable(void) {
 	if (enabled) {
-		return true;
+		return matchPause_start();
 	}
 	bool installed = false;
 	if (freeze_run(installHook, &installed) != FreezeOk || !installed) {
@@ -41,15 +43,16 @@ bool matchRecord_enable(void) {
 	}
 	enabled = true;
 	log_message("match recorder on");
-	return true;
+	return matchPause_start();
 }
 
-bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes) {
+bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes, uint64_t *generation) {
 	AcquireSRWLockShared(&recordLock);
 	buffer_clear(out);
 	const bool ok = record.length && buffer_append(out, record.data, record.length);
 	*tick = recordTick;
 	*changes = recordChanges;
+	*generation = recordGeneration;
 	ReleaseSRWLockShared(&recordLock);
 	return ok;
 }
@@ -97,11 +100,17 @@ static void keepRecord(const uint8_t *match, const uint8_t *stream) {
 	}
 	AcquireSRWLockExclusive(&recordLock);
 	buffer_clear(&record);
-	if (buffer_append(&record, begin, size)) {
+	const bool kept = buffer_append(&record, begin, size);
+	if (kept) {
 		recordTick = tick;
 		recordChanges = count;
+		++recordGeneration;
 	} else {
 		log_message("match recorder: out of memory keeping a %u-byte record", (unsigned)size);
 	}
+	const uint64_t generation = recordGeneration;
 	ReleaseSRWLockExclusive(&recordLock);
+	if (kept) {
+		matchPause_notify(generation);
+	}
 }
