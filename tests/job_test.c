@@ -72,6 +72,23 @@ TEST(job_parses_a_predict_match_job) {
 	ASSERT_BOOL_EQ(parseJob("command=predict_match\nteam=1\n", &job), false);
 }
 
+TEST(job_parses_an_inject_shout_job) {
+	Job job;
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=64\ndelay=480\n", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobInjectShout);
+	ASSERT_INT_EQ((int)job.shout, 64);
+	ASSERT_INT_EQ((int)job.delay, 480);
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=64\n", &job), false);         // no delay
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\ndelay=480\n", &job), false);        // no shout
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=1\ndelay=1\n", &job), false); // none
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=6\ndelay=1\n", &job), false); // a mix
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=512\ndelay=1\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=2\ndelay=0\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=2\ndelay=24001\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=inject_shout\nshout=256\ndelay=24000\n", &job), true);
+	ASSERT_BOOL_EQ(parseJob("command=predict_match\nshout=2\n", &job), false);
+}
+
 TEST(job_rejects_malformed_jobs) {
 	Job job;
 	ASSERT_BOOL_EQ(parseJob("", &job), false);
@@ -96,6 +113,7 @@ void jobTest_register(void) {
 	test_run("job parses a match experience job", test_job_parses_a_match_experience_job);
 	test_run("job parses schedule jobs", test_job_parses_schedule_jobs);
 	test_run("job parses a predict match job", test_job_parses_a_predict_match_job);
+	test_run("job parses an inject shout job", test_job_parses_an_inject_shout_job);
 	test_run("job rejects malformed jobs", test_job_rejects_malformed_jobs);
 	test_run("job result is taken once", test_job_result_is_taken_once);
 }

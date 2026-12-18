@@ -4,6 +4,7 @@
 #include "dll/job.h"
 
 #include "dll/log.h"
+#include "enums/match.h"
 
 #include <errno.h>
 #include <stdarg.h>
@@ -17,6 +18,7 @@
 static char result[ProtocolResultLength]; // the current job's outcome (jobs run one at a time)
 
 static bool parseLine(Job *job, const char *key, const char *value);
+static bool hasRightKeys(const Job *job);
 
 bool job_parse(char *text, Job *job) {
 	*job = (Job){0};
@@ -39,19 +41,26 @@ bool job_parse(char *text, Job *job) {
 		}
 		line = next;
 	}
+	if (!hasRightKeys(job)) {
+		log_message("job is missing required keys");
+		return false;
+	}
+	return true;
+}
+
+// Whether the job has the keys its command needs and none it doesn't use.
+static bool hasRightKeys(const Job *job) {
 	const bool complete = (job->command == JobTrainingTalks || job->command == JobScheduleTeams)
 													? job->output[0] != 0
 												: job->command == JobPerfectIntake || job->command == JobMatchExperience
 													? job->enabled != JobSwitchUnset
 												: job->command == JobScheduleCopy ? job->hasTeam
 												: job->command == JobPredictMatch ? true
+												: job->command == JobInjectShout  ? job->hasShout && job->hasDelay
 																													: false;
-	// A team only means something to schedule_copy.
-	if (!complete || job->hasTeam != (job->command == JobScheduleCopy)) {
-		log_message("job is missing required keys");
-		return false;
-	}
-	return true;
+	// A team only means something to schedule_copy, a shout and a delay only to inject_shout.
+	return complete && job->hasTeam == (job->command == JobScheduleCopy) &&
+				 (!(job->hasShout || job->hasDelay) || job->command == JobInjectShout);
 }
 
 void job_writeResult(const char *format, ...) {
@@ -83,6 +92,7 @@ static JobCommand parseCommand(const char *value) {
 		{"schedule_teams", JobScheduleTeams},
 		{"schedule_copy", JobScheduleCopy},
 		{"predict_match", JobPredictMatch},
+		{"inject_shout", JobInjectShout},
 	};
 	for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
 		if (strcmp(value, commands[i].name) == 0) {
@@ -109,6 +119,16 @@ static bool parseLine(Job *job, const char *key, const char *value) {
 	if (strcmp(key, "team") == 0) {
 		job->hasTeam = parseU32(value, &job->team);
 		return job->hasTeam;
+	}
+	if (strcmp(key, "shout") == 0) {
+		// One code, not a mix: a single bit from Encourage to Berate.
+		job->hasShout = parseU32(value, &job->shout) && job->shout >= ShoutEncourage &&
+										job->shout <= ShoutBerate && (job->shout & (job->shout - 1)) == 0;
+		return job->hasShout;
+	}
+	if (strcmp(key, "delay") == 0) {
+		job->hasDelay = parseU32(value, &job->delay) && job->delay >= 1 && job->delay <= ShoutMaxDelay;
+		return job->hasDelay;
 	}
 	if (strcmp(key, "enabled") == 0) {
 		job->enabled = strcmp(value, "1") == 0   ? JobSwitchOn

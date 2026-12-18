@@ -17,3 +17,15 @@ enum MatchRecord {
 	MatchNoTick = -1,
 	MatchPredictLineLength = 256,
 };
+
+// Touchline shout codes (knowledge base: "FM24 Touchline Shouts"), and the test job's limits.
+enum MatchShout {
+	ShoutNone = 1,
+	ShoutEncourage = 2,
+	ShoutBerate = 256,      // the highest code; each is a power of two
+	ShoutMaxDelay = 24000,  // ticks: about a match
+	ShoutMaxChanges = 1024, // the most changes a record's list is reordered with (a match has ~30)
+	// A queued shout's clock (ShoutClock) is ShoutDelayMarker minus its delay until the recorder's
+	// hook stamps it; no real clock is negative.
+	ShoutDelayMarker = -1000000,
+};

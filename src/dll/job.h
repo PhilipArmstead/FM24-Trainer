@@ -5,7 +5,8 @@
 // defines/protocol.h). A job is "command=training_talks" and "output=<full path>", or
 // "command=perfect_intake" or "command=match_experience" and "enabled=1" or "enabled=0",
 // "command=schedule_teams" and "output=<full path>", or "command=schedule_copy" and
-// "team=<TeamIndex>", or "command=predict_match", in any order.
+// "team=<TeamIndex>", or "command=predict_match", or (a test) "command=inject_shout",
+// "shout=<code>" and "delay=<ticks>", in any order.
 #pragma once
 
 #include "types/job.h"
@@ -29,3 +30,4 @@ void job_setMatchExperience(const Job *job);
 void job_listScheduleTeams(const Job *job);
 void job_copySchedule(const Job *job);
 void job_predictMatch(const Job *job);
+void job_injectShout(const Job *job);

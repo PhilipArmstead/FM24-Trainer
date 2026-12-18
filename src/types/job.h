@@ -17,4 +17,8 @@ typedef struct Job {
 	JobSwitch enabled; // perfect_intake, match_experience: "enabled=1" or "enabled=0"
 	uint32_t team;     // schedule_copy: "team=<TeamIndex>"
 	bool hasTeam;
+	uint32_t shout; // inject_shout: "shout=<code>", a power of two from ShoutEncourage to ShoutBerate
+	uint32_t delay; // inject_shout: "delay=<ticks>" after the session's next stop, 1 to ShoutMaxDelay
+	bool hasShout;
+	bool hasDelay;
 } Job;

@@ -81,6 +81,13 @@ enum GameFunction {
 	RvaMatchDeserialize = 0x1AC7840, // (match, input stream, 0)
 	RvaMatchPrepare = 0x1A92070,     // jmp thunk: (match, 0)
 	RvaMatchRun = 0x1A98930,         // (match, MatchRunToEnd, -1)
+	// Queuing a touchline shout in the session (knowledge base: "FM24 Live Match State and
+	// Interventions", Phase 2, milestone 2).
+	RvaGameNew = 0x54E8A4C, // operator new (bytes): what the game deletes changes with
+	RvaShoutCreate =
+		0x1C33F40, // TOUCHLINE_TEAM_TALK_AS_TACTIC_CHANGE ctor (change): 11 empty entries
+	RvaPoolAllocate = 0x18FEF20, // (pool, bytes): the blocks change vectors live in
+	RvaPoolFree = 0x18FF320,     // (pool, block, bytes)
 };
 
 // Game data.
@@ -95,6 +102,9 @@ enum GameData {
 	RvaArchetypeChooseSlot = 0x5AF9A28,  // REGENERATION_MANAGER vtable (0x5AF9A08) +32
 	RvaNullDate = 0x5A4C04C,             // "today" for a person's age getter
 	RvaCurrentDate = 0x631D5BC,          // GameDate: today
+	RvaSessionManager = 0x6374480,       // [p] + SessionManagerSessions -> {start, end}
+	RvaSessionVtable = 0x5604F08,        // GAME_MATCH_SESSION
+	RvaChangePool = 0x63634E8,           // [p]: the pool RvaPoolAllocate takes for change vectors
 };
 
 // Clubs, teams and their training schedules (sub_1438F6940, sub_144EB1030, sub_144EB1FE0).
@@ -198,6 +208,25 @@ enum MatchLayout {
 	StatsYellowCards = 154,
 	StatsRedCards = 155,
 	StatsInjuredOffMinute = 164, // u8: the minute he went off injured, 0 if he didn't
+	// The session and a touchline shout (TACTIC_CHANGE type 17), as the game's UI builds one in
+	// sub_14025D290.
+	SessionManagerSessions = 8, // vector<GAME_MATCH_SESSION *>: {start, end}
+	SessionMatch = 64,          // GAME_MATCH *: the session's own copy, at kick-off's line-up
+	SessionChanges = 256, // vector<TACTIC_CHANGE *>: {start, end, capacity}, applied at its next stop
+	ChangeMinute = 12,    // u8
+	ChangeType = 13,      // u8
+	ChangeSide = 14,      // i8: 0 home, 1 away
+	ChangeTypeShout = 17,
+	ShoutSize = 56,
+	ShoutEntries =
+		16, // vector<{i32 person uid, i32 code} *>: {start, end}, one per player on the pitch
+	ShoutTeamCode = 40, // i32: the team shout
+	ShoutClock = 44,    // i32: the clock when given (only compared); the DLL's marker until stamped
+	ShoutMinuteGiven = 48,   // u8
+	TeamListedPlayers = 961, // i8: how many of TeamPlayers the UI's shout looks at
+	TeamPlayerSlots = 26,    // the UI's shout looks at this many
+	PlayerOnPitch = 2736,    // u8: 1 if on the pitch
+	PlayerUid = 80,          // i32: the person's uid
 };
 
 // fm.exe's per-thread storage.

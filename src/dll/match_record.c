@@ -9,6 +9,7 @@
 #include "dll/game.h"
 #include "dll/hook.h"
 #include "dll/log.h"
+#include "dll/match_shout.h"
 #include "enums/game.h"
 #include "enums/match.h"
 
@@ -59,6 +60,7 @@ static void installHook(void *context) {
 
 // Runs on the game's thread in place of the session's serialise call.
 static char onSerialize(uint8_t *match, uint8_t *stream, const int64_t zero) {
+	matchShout_stamp(match);
 	const char ok = ((MatchSerializeFn)game_getFunction(RvaMatchSerialize))(match, stream, zero);
 	if (ok) {
 		keepRecord(match, stream);
