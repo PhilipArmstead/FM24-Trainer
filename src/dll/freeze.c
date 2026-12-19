@@ -39,6 +39,14 @@ void freeze_release(void) {
 	ReleaseSRWLockShared(&freezeLock);
 }
 
+bool freeze_isBusy(void) {
+	if (!TryAcquireSRWLockExclusive(&freezeLock)) {
+		return true;
+	}
+	ReleaseSRWLockExclusive(&freezeLock);
+	return false;
+}
+
 static FreezeResult runFrozen(const FreezeWorkFn work, void *context) {
 	FreezeWork request = {work, context};
 	// The worker starts suspended so it can be left running while everything else is paused.

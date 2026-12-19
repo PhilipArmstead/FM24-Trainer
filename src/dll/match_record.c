@@ -57,6 +57,13 @@ bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes, uint64_t
 	return ok;
 }
 
+uint64_t matchRecord_getGeneration(void) {
+	AcquireSRWLockShared(&recordLock);
+	const uint64_t generation = recordGeneration;
+	ReleaseSRWLockShared(&recordLock);
+	return generation;
+}
+
 static void installHook(void *context) {
 	*(bool *)context = hook_installCall(&serializeHook, (VoidFn)onSerialize);
 }

@@ -13,5 +13,9 @@ enum ClientLimit {
 	ClientScheduleTeamsTimeoutMs = 30 * 1000,    // reading the human clubs' teams
 	ClientScheduleCopyTimeoutMs = 2 * 60 * 1000, // pausing the game, then waiting for it to store
 	ClientPredictTimeoutMs = 2 * 60 * 1000,      // replaying a whole match: a few seconds
+	ClientSearchTimeoutMs = 2 * 60 * 1000,       // waiting for the replay up to the latest change
+	ClientSearchPollTimeoutMs = 30 * 1000,       // copying the list
+	ClientSearchStopTimeoutMs = 60 * 1000,       // waiting for the replays in flight
+	ClientShoutTimeoutMs = 2 * 60 * 1000, // replaying to its time, then pausing the game's threads
 	ClientErrorLength = 256,
 };

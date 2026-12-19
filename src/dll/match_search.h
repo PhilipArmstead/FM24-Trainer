@@ -1,0 +1,26 @@
+// SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// The shout search: from the match paused at its latest change, each of the eight team shouts at
+// each later time (coarse to fine), played to the end on parallel threads; futures meeting the
+// goals are kept. A change applied after the search starts makes them stale. Job thread only.
+#pragma once
+
+#include "types/buffer.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+
+// Starts a search for `goals` (MatchGoal bits) while the match is paused; the outcome line goes to
+// `out`.
+bool matchSearch_start(uint32_t goals, char *out, size_t size);
+
+// The search's state as a line ("ok: searching ...", "ok: done ...", "ok: stale ...", "ok: stopped
+// ...", "ok: no search yet") in `out`, and its list (lines of matchSearch_formatFuture, the
+// no-shout row first, then the best futures) in `list`, replacing its contents.
+void matchSearch_poll(char *out, size_t size, ByteBuffer *list);
+
+// Stops the search and waits for its threads; the outcome line goes to `out`.
+void matchSearch_stop(char *out, size_t size);

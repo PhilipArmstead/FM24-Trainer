@@ -25,5 +25,5 @@ bool matchPause_start(void);
 void matchPause_notify(uint64_t generation);
 
 // Waits for the latest record's paused match and puts a copy of it, to play on and delete, in
-// `*match`, with the record's tick and change count in `info` (job thread).
-MatchPauseResult matchPause_copy(uint8_t **match, MatchPrediction *info);
+// `*match`, with the record's tick and change count in `info` and its generation (job thread).
+MatchPauseResult matchPause_copy(uint8_t **match, MatchPrediction *info, uint64_t *generation);

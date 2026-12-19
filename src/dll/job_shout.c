@@ -14,6 +14,6 @@ void job_injectShout(const Job *job) {
 		return;
 	}
 	char line[ProtocolResultLength];
-	(void)matchShout_queue(job->shout, job->delay, line, sizeof line);
+	(void)matchShout_queue(job->shout, job->tick, line, sizeof line);
 	job_writeResult("%s", line);
 }

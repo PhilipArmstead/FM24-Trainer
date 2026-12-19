@@ -2,7 +2,8 @@
 
 // The trainer's window: the "Hold training talks" button, the youth intake and match experience
 // checkboxes, the training schedule copy (team list and button), the "Predict match ending" button,
-// a status line and a results box.
+// the shout search (goal checkboxes, search and apply buttons, futures list), a status line and a
+// results box.
 #pragma once
 
 #include <stdbool.h>

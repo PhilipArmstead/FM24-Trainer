@@ -3,7 +3,9 @@
 #include "trainer/window.h"
 
 #include "common/buffer.h"
+#include "common/match_search.h"
 #include "common/training_schedule.h"
+#include "enums/match.h"
 #include "enums/protocol.h"
 #include "enums/window.h"
 #include "trainer/client.h"
@@ -45,7 +47,16 @@ static const wchar_t introduction[] =
 	L"nothing else changes: the score, cards and players injured off for each side. The trainer\r\n"
 	L"records a match once its DLL is loaded, so click any button before kick-off (or the match "
 	L"is\r\n"
-	L"recorded from its next change). A replay takes a few seconds.";
+	L"recorded from its next change). A replay takes a few seconds.\r\n\r\n"
+	L"Search shouts: pause the match, tick the goals and click Search shouts. The trainer tries\r\n"
+	L"each of the eight team shouts at every later time (16 minutes apart first, then finer, down\r\n"
+	L"to 15 seconds), plays each to the end, and lists the futures meeting every ticked goal, "
+	L"best\r\n"
+	L"result first, under a No shout row with the ending as things stand. Better result: a better\r\n"
+	L"goal difference than with no shout. No injuries, No cards: none for your side after the\r\n"
+	L"shout. Opposition injury: at least one opposition player goes off injured after it. Pick a\r\n"
+	L"future and click Apply shout (the match still paused): the trainer gives that shout at that\r\n"
+	L"exact time. A change made after the search started (yours or the AI's) makes the list stale.";
 
 // The text runTalks hands to the window, or NULL. One job runs at a time (the button is disabled
 // meanwhile), and posting WindowTalksDone orders the write before the window reads it.
@@ -65,6 +76,18 @@ static uint32_t copyTeam;
 static char copyReply[ProtocolResultLength];
 // The same for the prediction (the button is disabled).
 static char predictReply[ProtocolResultLength];
+// The same for the shout search: one poll at a time, and the buttons are disabled meanwhile.
+static uint32_t searchGoals;
+static char searchReply[ProtocolResultLength];
+static bool searching;     // the poll timer runs
+static bool polling;       // a poll is in flight
+static bool pollStops;     // the poll in flight stops the search first
+static bool stopRequested; // stop once the poll in flight is back
+static ByteBuffer pollText;
+static bool pollTextComplete;
+static uint32_t applyShout;
+static uint32_t applyTick;
+static char applyReply[ProtocolResultLength];
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void createControls(HWND window);
@@ -87,6 +110,17 @@ static void showCopyResult(HWND window);
 static void startPrediction(HWND window);
 static DWORD WINAPI runPrediction(LPVOID parameter);
 static void showPrediction(HWND window);
+static void startSearch(HWND window);
+static DWORD WINAPI runSearchStart(LPVOID parameter);
+static void showSearchStarted(HWND window);
+static void startPoll(HWND window, bool stop);
+static DWORD WINAPI runPoll(LPVOID parameter);
+static void showPoll(HWND window);
+static void showFutures(HWND window, const char *list);
+static void endSearching(HWND window);
+static void startApply(HWND window);
+static DWORD WINAPI runApply(LPVOID parameter);
+static void showApplied(HWND window);
 static void showStatus(HWND window, const char *utf8);
 
 int window_run(HINSTANCE instance, const int show) {
@@ -164,6 +198,15 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 				startCopy(window);
 			} else if (LOWORD(wParam) == WindowPredictButton && HIWORD(wParam) == BN_CLICKED) {
 				startPrediction(window);
+			} else if (LOWORD(wParam) == WindowSearchButton && HIWORD(wParam) == BN_CLICKED) {
+				startSearch(window);
+			} else if (LOWORD(wParam) == WindowApplyButton && HIWORD(wParam) == BN_CLICKED) {
+				startApply(window);
+			}
+			return 0;
+		case WM_TIMER:
+			if (wParam == WindowSearchTimer) {
+				startPoll(window, false);
 			}
 			return 0;
 		case WindowTalksDone:
@@ -175,6 +218,9 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WindowScheduleTeamsDone: showTeams(window); return 0;
 		case WindowScheduleCopyDone: showCopyResult(window); return 0;
 		case WindowPredictDone: showPrediction(window); return 0;
+		case WindowSearchStarted: showSearchStarted(window); return 0;
+		case WindowSearchPolled: showPoll(window); return 0;
+		case WindowShoutApplied: showApplied(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -219,6 +265,22 @@ static void createControls(HWND window) {
 		window, L"BUTTON", L"Copy week to rest of season", BS_PUSHBUTTON, WindowScheduleButton
 	);
 	createControl(window, L"BUTTON", L"Predict match ending", BS_PUSHBUTTON, WindowPredictButton);
+	createControl(window, L"BUTTON", L"Better result", BS_AUTOCHECKBOX, WindowGoalResultCheckbox);
+	CheckDlgButton(window, WindowGoalResultCheckbox, BST_CHECKED);
+	createControl(window, L"BUTTON", L"No injuries", BS_AUTOCHECKBOX, WindowGoalInjuriesCheckbox);
+	createControl(window, L"BUTTON", L"No cards", BS_AUTOCHECKBOX, WindowGoalCardsCheckbox);
+	createControl(
+		window, L"BUTTON", L"Opposition injury", BS_AUTOCHECKBOX, WindowGoalOpponentCheckbox
+	);
+	createControl(window, L"BUTTON", L"Search shouts", BS_PUSHBUTTON, WindowSearchButton);
+	createControl(window, L"BUTTON", L"Apply shout", BS_PUSHBUTTON, WindowApplyButton);
+	HWND futures = createControl(
+		window,
+		L"LISTBOX",
+		L"",
+		WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
+		WindowFuturesList
+	);
 	HWND results = createControl(
 		window,
 		L"EDIT",
@@ -246,6 +308,7 @@ static void createControls(HWND window) {
 	);
 	if (font) {
 		SendMessageW(results, WM_SETFONT, (WPARAM)font, TRUE);
+		SendMessageW(futures, WM_SETFONT, (WPARAM)font, TRUE);
 	}
 }
 
@@ -253,7 +316,9 @@ static void layOutControls(HWND window) {
 	RECT area;
 	GetClientRect(window, &area);
 	const int scheduleTop = WindowMargin * 2 + WindowButtonHeight;
-	const int top = WindowMargin * 3 + WindowButtonHeight * 2;
+	const int searchTop = WindowMargin * 3 + WindowButtonHeight * 2;
+	const int futuresTop = searchTop + WindowButtonHeight + WindowMargin;
+	const int top = futuresTop + WindowFuturesHeight + WindowMargin;
 	const int checkboxLeft = WindowMargin * 2 + WindowButtonWidth;
 	MoveWindow(
 		GetDlgItem(window, WindowScheduleTeamCombo),
@@ -311,6 +376,38 @@ static void layOutControls(HWND window) {
 		WindowMargin + WindowButtonHeight / 4,
 		area.right - statusLeft - WindowMargin,
 		WindowButtonHeight,
+		TRUE
+	);
+	int left = WindowMargin;
+	for (int goal = WindowGoalResultCheckbox; goal <= WindowGoalOpponentCheckbox; ++goal) {
+		MoveWindow(
+			GetDlgItem(window, goal), left, searchTop, WindowGoalWidth, WindowButtonHeight, TRUE
+		);
+		left += WindowGoalWidth + WindowMargin;
+	}
+	MoveWindow(
+		GetDlgItem(window, WindowSearchButton),
+		left,
+		searchTop,
+		WindowSearchButtonWidth,
+		WindowButtonHeight,
+		TRUE
+	);
+	left += WindowSearchButtonWidth + WindowMargin;
+	MoveWindow(
+		GetDlgItem(window, WindowApplyButton),
+		left,
+		searchTop,
+		WindowApplyButtonWidth,
+		WindowButtonHeight,
+		TRUE
+	);
+	MoveWindow(
+		GetDlgItem(window, WindowFuturesList),
+		WindowMargin,
+		futuresTop,
+		area.right - WindowMargin * 2,
+		WindowFuturesHeight,
 		TRUE
 	);
 	MoveWindow(
@@ -565,6 +662,191 @@ static void showPrediction(HWND window) {
 		free(text);
 	}
 	EnableWindow(GetDlgItem(window, WindowPredictButton), TRUE);
+}
+
+// Starts a search for the ticked goals, or stops the one running.
+static void startSearch(HWND window) {
+	if (searching) {
+		EnableWindow(GetDlgItem(window, WindowSearchButton), FALSE);
+		SetDlgItemTextW(window, WindowStatusLabel, L"Stopping the search...");
+		startPoll(window, true);
+		return;
+	}
+	static const struct {
+		int control;
+		uint32_t goal;
+	} goals[] = {
+		{WindowGoalResultCheckbox, GoalBetterResult},
+		{WindowGoalInjuriesCheckbox, GoalNoInjuries},
+		{WindowGoalCardsCheckbox, GoalNoCards},
+		{WindowGoalOpponentCheckbox, GoalOpponentInjury},
+	};
+	searchGoals = 0;
+	for (size_t i = 0; i < sizeof goals / sizeof goals[0]; ++i) {
+		if (IsDlgButtonChecked(window, goals[i].control) == BST_CHECKED) {
+			searchGoals |= goals[i].goal;
+		}
+	}
+	if (!searchGoals) {
+		SetDlgItemTextW(window, WindowStatusLabel, L"Tick at least one goal");
+		return;
+	}
+	EnableWindow(GetDlgItem(window, WindowSearchButton), FALSE);
+	SetDlgItemTextW(window, WindowStatusLabel, L"Starting the search...");
+	HANDLE thread = CreateThread(NULL, 0, runSearchStart, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(searchReply, sizeof searchReply, "error: cannot start the search");
+		showSearchStarted(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runSearchStart(LPVOID parameter) {
+	client_startSearch(searchGoals, searchReply, sizeof searchReply);
+	(void)PostMessageW(parameter, WindowSearchStarted, 0, 0);
+	return 0;
+}
+
+static void showSearchStarted(HWND window) {
+	showStatus(window, searchReply);
+	if (client_hasSucceeded(searchReply)) {
+		SendDlgItemMessageW(window, WindowFuturesList, LB_RESETCONTENT, 0, 0);
+		searching = SetTimer(window, WindowSearchTimer, WindowSearchPollMs, NULL) != 0;
+		SetDlgItemTextW(window, WindowSearchButton, searching ? L"Stop search" : L"Search shouts");
+	}
+	EnableWindow(GetDlgItem(window, WindowSearchButton), TRUE);
+}
+
+// Asks for the search's state (stopping it first if `stop`); one request at a time.
+static void startPoll(HWND window, const bool stop) {
+	if (polling) {
+		stopRequested = stopRequested || stop;
+		return;
+	}
+	polling = true;
+	pollStops = stop;
+	HANDLE thread = CreateThread(NULL, 0, runPoll, window, 0, NULL);
+	if (!thread) {
+		polling = false;
+		SetDlgItemTextW(window, WindowStatusLabel, L"error: cannot ask for the search's state");
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runPoll(LPVOID parameter) {
+	if (pollStops) {
+		char reply[ProtocolResultLength];
+		client_stopSearch(reply, sizeof reply);
+	}
+	ByteBuffer out = {0};
+	pollTextComplete = client_pollSearch(&out);
+	pollText = out;
+	(void)PostMessageW(parameter, WindowSearchPolled, 0, 0);
+	return 0;
+}
+
+// Shows the state line and the list; a search no longer running ends the polling.
+static void showPoll(HWND window) {
+	polling = false;
+	const char *text = buffer_getString(&pollText);
+	char line[ProtocolResultLength];
+	const size_t replyLength = strcspn(text, "\r\n");
+	(void)snprintf(line, sizeof line, "%.*s", (int)replyLength, text);
+	showStatus(window, pollTextComplete ? line : "error: out of memory");
+	if (pollTextComplete && client_hasSucceeded(line)) {
+		showFutures(window, text + replyLength);
+	}
+	buffer_free(&pollText);
+	if (strncmp(line, "ok: searching", strlen("ok: searching")) != 0) {
+		endSearching(window);
+	} else if (stopRequested) {
+		stopRequested = false;
+		startPoll(window, true);
+	}
+}
+
+// Refills the list from its lines, keeping the selected future selected.
+static void showFutures(HWND window, const char *list) {
+	HWND futures = GetDlgItem(window, WindowFuturesList);
+	const LRESULT selected = SendMessageW(futures, LB_GETCURSEL, 0, 0);
+	const LRESULT kept =
+		selected == LB_ERR ? LB_ERR : SendMessageW(futures, LB_GETITEMDATA, (WPARAM)selected, 0);
+	SendMessageW(futures, WM_SETREDRAW, FALSE, 0);
+	SendMessageW(futures, LB_RESETCONTENT, 0, 0);
+	for (const char *at = list; *at;) {
+		at += strspn(at, "\r\n");
+		const size_t length = strcspn(at, "\r\n");
+		char entry[MatchSearchLineLength];
+		uint32_t shout = 0;
+		uint32_t tick = 0;
+		const char *label = NULL;
+		wchar_t *wide = NULL;
+		if (length && length < sizeof entry) {
+			memcpy(entry, at, length);
+			entry[length] = 0;
+			if (matchSearch_parseFuture(entry, &shout, &tick, &label) &&
+					(wide = window_convertToDisplayText(label))) {
+				const LRESULT data = (LRESULT)((shout << WindowFutureShoutShift) | tick);
+				const LRESULT item = SendMessageW(futures, LB_ADDSTRING, 0, (LPARAM)wide);
+				SendMessageW(futures, LB_SETITEMDATA, (WPARAM)item, data);
+				if (data == kept) {
+					SendMessageW(futures, LB_SETCURSEL, (WPARAM)item, 0);
+				}
+				free(wide);
+			}
+		}
+		at += length;
+	}
+	SendMessageW(futures, WM_SETREDRAW, TRUE, 0);
+	InvalidateRect(futures, NULL, TRUE);
+}
+
+static void endSearching(HWND window) {
+	if (searching) {
+		KillTimer(window, WindowSearchTimer);
+		searching = false;
+	}
+	stopRequested = false;
+	SetDlgItemTextW(window, WindowSearchButton, L"Search shouts");
+	EnableWindow(GetDlgItem(window, WindowSearchButton), TRUE);
+}
+
+// Queues the selected future's shout for its time (stopping any search first).
+static void startApply(HWND window) {
+	HWND futures = GetDlgItem(window, WindowFuturesList);
+	const LRESULT selected = SendMessageW(futures, LB_GETCURSEL, 0, 0);
+	const LRESULT data =
+		selected == LB_ERR ? 0 : SendMessageW(futures, LB_GETITEMDATA, (WPARAM)selected, 0);
+	applyShout = (uint32_t)((uint64_t)data >> WindowFutureShoutShift);
+	applyTick = (uint32_t)((uint64_t)data & WindowFutureTickMask);
+	if (!applyShout) {
+		SetDlgItemTextW(window, WindowStatusLabel, L"Pick a future with a shout first");
+		return;
+	}
+	EnableWindow(GetDlgItem(window, WindowApplyButton), FALSE);
+	SetDlgItemTextW(window, WindowStatusLabel, L"Applying the shout...");
+	HANDLE thread = CreateThread(NULL, 0, runApply, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(applyReply, sizeof applyReply, "error: cannot apply the shout");
+		showApplied(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runApply(LPVOID parameter) {
+	char reply[ProtocolResultLength];
+	client_stopSearch(reply, sizeof reply); // a freeze could not pause the search's replays
+	client_applyShout(applyShout, applyTick, applyReply, sizeof applyReply);
+	(void)PostMessageW(parameter, WindowShoutApplied, 0, 0);
+	return 0;
+}
+
+static void showApplied(HWND window) {
+	showStatus(window, applyReply);
+	EnableWindow(GetDlgItem(window, WindowApplyButton), TRUE);
 }
 
 // Shows a UTF-8 result line as the status.

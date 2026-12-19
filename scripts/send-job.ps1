@@ -3,7 +3,7 @@
 # has no control for (e.g. the inject_shout test). The trainer must have loaded this version's DLL
 # (click any of its buttons first).
 #
-#   .\scripts\send-job.ps1 "command=inject_shout" "shout=64" "delay=480"
+#   .\scripts\send-job.ps1 "command=inject_shout" "shout=64" "tick=12000"
 param(
 	[Parameter(Mandatory = $true, ValueFromRemainingArguments = $true)][string[]]$Lines
 )

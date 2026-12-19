@@ -109,3 +109,4 @@ typedef uint8_t *(*GameNewFn)(size_t bytes);
 typedef uint8_t *(*ShoutCreateFn)(uint8_t *change);
 typedef uint8_t *(*PoolAllocateFn)(uint8_t *pool, size_t bytes);
 typedef void (*PoolFreeFn)(uint8_t *pool, uint8_t *block, size_t bytes);
+typedef void (*QueueChangesFn)(uint8_t *match, uint8_t **changes, int32_t tick, int8_t side);

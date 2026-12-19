@@ -15,8 +15,12 @@
 uint8_t *match_load(ByteBuffer *bytes);
 // Plays on until the clock reaches `untilTick` (before that tick plays), or to the end if -1.
 void match_run(uint8_t *match, int32_t untilTick);
-// A copy that plays on as `match` would; NULL if the game can't make one.
+// A copy that plays on as `match` would; NULL if the game can't make one. Copies and deletes run
+// one at a time (any thread): copies share reference-counted parts.
 uint8_t *match_copy(const uint8_t *match);
 // Fills `out`'s ending fields from where `match` stands.
 void match_read(const uint8_t *match, MatchPrediction *out);
 void match_delete(uint8_t *match);
+// 0 or 1 if exactly that side has a human in control, else -1.
+int match_findHumanSide(const uint8_t *match);
+uint32_t match_getClock(const uint8_t *match);

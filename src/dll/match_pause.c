@@ -46,7 +46,7 @@ void matchPause_notify(const uint64_t generation) {
 	ReleaseSRWLockExclusive(&lock);
 }
 
-MatchPauseResult matchPause_copy(uint8_t **match, MatchPrediction *fields) {
+MatchPauseResult matchPause_copy(uint8_t **match, MatchPrediction *fields, uint64_t *generation) {
 	*match = NULL;
 	MatchPauseResult result = MatchPauseOk;
 	AcquireSRWLockExclusive(&lock);
@@ -57,6 +57,7 @@ MatchPauseResult matchPause_copy(uint8_t **match, MatchPrediction *fields) {
 	}
 	if (result == MatchPauseOk) {
 		*fields = info;
+		*generation = built;
 		if (!wanted) {
 			result = MatchPauseNoRecord;
 		} else if (!paused || !(*match = match_copy(paused))) {

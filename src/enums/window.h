@@ -14,6 +14,24 @@ enum WindowControl {
 	WindowScheduleTeamCombo,
 	WindowScheduleButton,
 	WindowPredictButton,
+	WindowGoalResultCheckbox,
+	WindowGoalInjuriesCheckbox,
+	WindowGoalCardsCheckbox,
+	WindowGoalOpponentCheckbox,
+	WindowSearchButton,
+	WindowApplyButton,
+	WindowFuturesList,
+};
+
+enum WindowTimer {
+	WindowSearchTimer = 1, // polls the shout search while it runs
+	WindowSearchPollMs = 500,
+};
+
+// A shout list item's data: the shout code above the tick.
+enum WindowFutureItem {
+	WindowFutureShoutShift = 16,
+	WindowFutureTickMask = 0xFFFF, // ticks stay below ShoutMaxTick
 };
 
 enum WindowScheduleItem {
@@ -31,6 +49,10 @@ enum WindowLayout {
 	WindowComboListHeight = 240, // the combo box with its list open
 	WindowScheduleButtonWidth = 230,
 	WindowPredictButtonWidth = 180,
+	WindowGoalWidth = 130,
+	WindowSearchButtonWidth = 140,
+	WindowApplyButtonWidth = 120,
+	WindowFuturesHeight = 200,
 	WindowFontHeight = -13, // Consolas at 10 pt on a 96 dpi screen
 };
 
@@ -43,4 +65,7 @@ enum WindowMessage {
 	WindowScheduleTeamsDone, // the team list has arrived: it is in window.c's teamsText
 	WindowScheduleCopyDone,  // the copy has finished: its result is in window.c's copyReply
 	WindowPredictDone,       // the prediction has finished: its result is in window.c's predictReply
+	WindowSearchStarted, // the search has started (or not): its result is in window.c's searchReply
+	WindowSearchPolled,  // the search's state has arrived: it is in window.c's pollText
+	WindowShoutApplied,  // the shout has been queued (or not): its result is in window.c's applyReply
 };

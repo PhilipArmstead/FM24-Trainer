@@ -23,6 +23,7 @@ void perfectIntakeTest_register(void);
 void matchExperienceTest_register(void);
 void trainingScheduleTest_register(void);
 void matchPredictionTest_register(void);
+void matchSearchTest_register(void);
 void jobTest_register(void);
 void memoryTest_register(void);
 void gameTest_register(void);

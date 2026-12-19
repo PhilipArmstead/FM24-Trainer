@@ -19,7 +19,8 @@ void job_predictMatch(const Job *job) {
 	game_initThread();
 	uint8_t *match = NULL;
 	MatchPrediction prediction = {0};
-	switch (matchPause_copy(&match, &prediction)) {
+	uint64_t generation = 0;
+	switch (matchPause_copy(&match, &prediction, &generation)) {
 		case MatchPauseOk: break;
 		case MatchPauseNoRecord:
 			job_writeResult(

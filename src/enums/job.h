@@ -12,8 +12,10 @@ typedef enum JobCommand {
 	JobScheduleTeams,   // list the human clubs' teams whose training week can be copied
 	JobScheduleCopy,    // copy a team's current training week onto the rest of its season
 	JobPredictMatch,    // replay the watched match's record and report its ending
-	JobInjectShout,     // test: queue a team shout in the session, to apply some ticks after its next
-											// stop
+	JobInjectShout,     // queue a team shout in the session for a later tick (the match paused)
+	JobSearchStart,     // start the shout search (the match paused)
+	JobSearchPoll,      // report the shout search's state and list
+	JobSearchStop,      // stop the shout search
 } JobCommand;
 
 typedef enum JobSwitch {

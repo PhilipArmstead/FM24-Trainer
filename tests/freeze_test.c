@@ -30,6 +30,15 @@ TEST(freeze_runs_the_work_on_another_thread) {
 	CloseHandle(event);
 }
 
+TEST(freeze_is_busy_only_while_held) {
+	ASSERT_BOOL_EQ(freeze_isBusy(), false);
+	freeze_hold();
+	ASSERT_BOOL_EQ(freeze_isBusy(), true);
+	freeze_release();
+	ASSERT_BOOL_EQ(freeze_isBusy(), false);
+}
+
 void freezeTest_register(void) {
 	test_run("freeze runs the work on another thread", test_freeze_runs_the_work_on_another_thread);
+	test_run("freeze is busy only while held", test_freeze_is_busy_only_while_held);
 }

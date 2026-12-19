@@ -6,6 +6,8 @@
 #include "dll/freeze.h"
 #include "dll/game.h"
 #include "dll/log.h"
+#include "dll/match.h"
+#include "dll/match_pause.h"
 #include "dll/memory.h"
 #include "enums/game.h"
 #include "enums/match.h"
@@ -15,30 +17,138 @@
 
 
 typedef struct Queue {
-	uint32_t code;
-	uint32_t delay;
-	char *out;
-	size_t size;
+	uint8_t *shout; // the session's once `ok`
 	bool ok;
 } Queue;
 
+static uint8_t *
+buildShoutAt(uint32_t code, uint32_t tick, int *side, unsigned *players, char *out, size_t size);
 static void queueShout(void *context);
 static void moveFutureChangesFirst(uint8_t **start, uint8_t **end, int32_t applied);
 static uint8_t *findSession(void);
-static int findHumanSide(const uint8_t *match);
+static uint8_t *findClient(const uint8_t *session);
+static uint8_t *
+buildShout(const uint8_t *match, int side, uint32_t code, int32_t clock, unsigned *players);
+static void deleteChange(uint8_t *change);
 static unsigned fillEntries(uint8_t *shout, const uint8_t *team, uint32_t code);
+static bool isQueuedShout(const uint8_t *change);
+static bool replaceQueuedShout(uint8_t *session, uint8_t *shout);
 static bool pushChange(uint8_t *session, uint8_t *change);
 static uint8_t *readPointer(const uint8_t *base, ptrdiff_t offset);
 static int32_t readI32(const uint8_t *base, ptrdiff_t offset);
 static void writeI32(uint8_t *base, ptrdiff_t offset, int32_t value);
 
-bool matchShout_queue(const uint32_t code, const uint32_t delay, char *out, const size_t size) {
-	Queue queue = {code, delay, out, size, false};
-	(void)snprintf(out, size, "error: cannot pause the game; see the log");
-	if (freeze_run(queueShout, &queue) != FreezeOk) {
+bool matchShout_readLive(uint32_t *runUntil, bool *paused) {
+	const uint8_t *client = findClient(findSession());
+	uint8_t state[ClientPausedOther + 1 - ClientRunUntil];
+	if (!client || !memory_read(client + ClientRunUntil, state, sizeof state)) {
 		return false;
 	}
-	return queue.ok;
+	int32_t until = 0;
+	memcpy(&until, state, sizeof until);
+	*runUntil = until > 0 ? (uint32_t)until : 0;
+	*paused =
+		state[ClientPauseRequested - ClientRunUntil] || state[ClientPausedOther - ClientRunUntil];
+	return true;
+}
+
+bool matchShout_add(uint8_t *match, const int side, const uint32_t code, const uint32_t tick) {
+	unsigned players = 0;
+	uint8_t *shout = buildShout(match, side, code, (int32_t)tick, &players);
+	if (!shout) {
+		return false;
+	}
+	uint8_t *slot[1] = {shout};
+	uint8_t *changes[3] = {(uint8_t *)slot, (uint8_t *)(slot + 1), (uint8_t *)(slot + 1)};
+	((QueueChangesFn)game_getFunction(RvaQueueChanges))(match, changes, (int32_t)tick, -1);
+	deleteChange(shout); // the match keeps its own clone
+	return true;
+}
+
+bool matchShout_queue(const uint32_t code, const uint32_t tick, char *out, const size_t size) {
+	uint32_t runUntil = 0;
+	bool paused = false;
+	if (!matchShout_readLive(&runUntil, &paused)) {
+		(void)snprintf(out, size, "error: no watched match is in progress");
+		return false;
+	}
+	if (!paused) {
+		(void)snprintf(out, size, "error: pause the match first");
+		return false;
+	}
+	if (tick < runUntil + ShoutLeadTicks) {
+		(void)snprintf(
+			out,
+			size,
+			"error: too late: the match has reached %u:%02u",
+			(unsigned)(runUntil / MatchTicksPerMinute),
+			(unsigned)(runUntil / (MatchTicksPerMinute / 60) % 60)
+		);
+		return false;
+	}
+	int side = 0;
+	unsigned players = 0;
+	Queue queue = {buildShoutAt(code, tick, &side, &players, out, size), false};
+	if (!queue.shout) {
+		return false;
+	}
+	(void)freeze_run(queueShout, &queue);
+	if (!queue.ok) {
+		deleteChange(queue.shout);
+		(void)snprintf(out, size, "error: cannot queue the shout; see the log");
+		return false;
+	}
+	(void)snprintf(
+		out,
+		size,
+		"ok: shout %u queued for the %s side (%u players) at %u:%02u",
+		(unsigned)code,
+		side ? "away" : "home",
+		players,
+		(unsigned)(tick / MatchTicksPerMinute),
+		(unsigned)(tick / (MatchTicksPerMinute / 60) % 60)
+	);
+	log_message("%s", out);
+	return true;
+}
+
+// The human side's shout for the players on the pitch at `tick`, marked for the recorder's hook;
+// NULL with the reason in `out`. The session's own match won't do: it stays at the kick-off
+// line-up, so after a substitution the shout would miss players and not be the one the search
+// tried.
+static uint8_t *buildShoutAt(
+	const uint32_t code,
+	const uint32_t tick,
+	int *side,
+	unsigned *players,
+	char *out,
+	const size_t size
+) {
+	game_initThread();
+	uint8_t *match = NULL;
+	MatchPrediction info = {0};
+	uint64_t generation = 0;
+	if (matchPause_copy(&match, &info, &generation) != MatchPauseOk) {
+		(void)snprintf(out, size, "error: cannot replay the match; see the log");
+		return NULL;
+	}
+	uint8_t *shout = NULL;
+	*side = match_findHumanSide(match);
+	freeze_hold();
+	if (*side < 0) {
+		(void)snprintf(out, size, "error: no single human side in this match");
+	} else if (info.recordTick != (uint32_t)MatchNoTick && tick <= info.recordTick) {
+		(void)snprintf(out, size, "error: a later change is already in the match");
+	} else {
+		match_run(match, (int32_t)tick);
+		shout = buildShout(match, *side, code, ShoutTickMarker - (int32_t)tick, players);
+		if (!shout) {
+			(void)snprintf(out, size, "error: out of game memory");
+		}
+	}
+	match_delete(match);
+	freeze_release();
+	return shout;
 }
 
 void matchShout_stamp(uint8_t *match) {
@@ -46,21 +156,28 @@ void matchShout_stamp(uint8_t *match) {
 	uint8_t **end = (uint8_t **)readPointer(match, MatchChanges + (ptrdiff_t)sizeof start);
 	int32_t applied = MatchNoTick;
 	for (uint8_t **change = start; change && change < end; ++change) {
-		if (!*change || (*change)[ChangeType] != ChangeTypeShout) {
-			continue;
-		}
-		const int32_t clock = readI32(*change, ShoutClock);
-		if (clock > ShoutDelayMarker || clock < ShoutDelayMarker - ShoutMaxDelay) {
+		if (!*change || !isQueuedShout(*change)) {
 			continue;
 		}
 		applied = readI32(*change, ChangeTick);
-		const int32_t tick = applied + (ShoutDelayMarker - clock);
+		const int32_t wanted = ShoutTickMarker - readI32(*change, ShoutClock);
+		const int32_t tick = wanted > applied ? wanted : applied;
 		writeI32(*change, ChangeTick, tick);
 		writeI32(*change, ShoutClock, tick);
-		log_message("shout: applied at tick %d, moved to tick %d", (int)applied, (int)tick);
+		log_message(
+			"shout: applied at tick %d, moved to tick %d%s",
+			(int)applied,
+			(int)tick,
+			wanted >= applied ? "" : " (its tick had passed)"
+		);
 	}
 	if (applied != MatchNoTick) {
 		moveFutureChangesFirst(start, end, applied);
+		uint8_t *client = findClient(findSession());
+		if (client) {
+			// As the session does once it has applied the viewer's own changes.
+			writeI32(client, ClientApplyChanges, 0);
+		}
 	}
 }
 
@@ -92,46 +209,15 @@ static void queueShout(void *context) {
 	Queue *queue = context;
 	game_initThread();
 	uint8_t *session = findSession();
-	uint8_t *match = session ? readPointer(session, SessionMatch) : NULL;
-	if (!match) {
-		(void)snprintf(queue->out, queue->size, "error: no watched match is in progress");
+	uint8_t *client = findClient(session);
+	if (!client ||
+			!(replaceQueuedShout(session, queue->shout) || pushChange(session, queue->shout))) {
 		return;
 	}
-	const int side = findHumanSide(match);
-	if (side < 0) {
-		(void)snprintf(queue->out, queue->size, "error: no single human side in this match");
-		return;
-	}
-	const uint8_t *team = readPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side);
-	uint8_t *shout = ((GameNewFn)game_getFunction(RvaGameNew))(ShoutSize);
-	if (!shout) {
-		(void)snprintf(queue->out, queue->size, "error: out of game memory");
-		return;
-	}
-	((ShoutCreateFn)game_getFunction(RvaShoutCreate))(shout);
-	const unsigned players = fillEntries(shout, team, queue->code);
-	writeI32(shout, ShoutTeamCode, (int32_t)queue->code);
-	writeI32(shout, ShoutClock, ShoutDelayMarker - (int32_t)queue->delay);
-	shout[ChangeSide] = (uint8_t)side;
-	if (!pushChange(session, shout)) {
-		MatchDeleteFn destroy = NULL; // the change's deleting destructor, vtable slot 0
-		memcpy(&destroy, readPointer(shout, 0), sizeof destroy);
-		destroy(shout, 1);
-		(void)snprintf(queue->out, queue->size, "error: out of game memory");
-		return;
-	}
+	// The game sets this only for changes made in its own UI; without it the shout waits for the next
+	// stoppage, which can be minutes past its tick.
+	writeI32(client, ClientApplyChanges, 1);
 	queue->ok = true;
-	(void)snprintf(
-		queue->out,
-		queue->size,
-		"ok: shout %u queued for the %s side (%u players); it applies %u ticks after the session's "
-		"next stop",
-		(unsigned)queue->code,
-		side ? "away" : "home",
-		players,
-		(unsigned)queue->delay
-	);
-	log_message("%s", queue->out);
 }
 
 // The first session the manager holds, if it is a GAME_MATCH_SESSION with a viewer.
@@ -151,15 +237,45 @@ static uint8_t *findSession(void) {
 	return session;
 }
 
-// 0 or 1 if exactly that side has a human in control, else -1.
-static int findHumanSide(const uint8_t *match) {
-	bool human[2] = {false, false};
-	for (int side = 0; side < 2; ++side) {
-		const uint8_t *team = readPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side);
-		const uint8_t *manager = team ? readPointer(team, TeamManager) : NULL;
-		human[side] = manager && (readI32(manager, ManagerFlags) & ManagerHumanInControl) != 0;
+// The session's first client (the viewer's); NULL if there is none.
+static uint8_t *findClient(const uint8_t *session) {
+	uint8_t *first = NULL;
+	uint8_t *last = NULL;
+	uint8_t *client = NULL;
+	if (!session || !memory_readPointer(session, SessionClients, &first) ||
+			!memory_readPointer(session, SessionClients + 8, &last) || first >= last ||
+			!memory_readPointer(first, 0, &client)) {
+		return NULL;
 	}
-	return human[0] == human[1] ? -1 : human[1];
+	return client;
+}
+
+// The side's team shout `code` for the players on the pitch in `match`, with clock `clock`; NULL if
+// the game is out of memory.
+static uint8_t *buildShout(
+	const uint8_t *match,
+	const int side,
+	const uint32_t code,
+	const int32_t clock,
+	unsigned *players
+) {
+	uint8_t *shout = ((GameNewFn)game_getFunction(RvaGameNew))(ShoutSize);
+	if (!shout) {
+		return NULL;
+	}
+	((ShoutCreateFn)game_getFunction(RvaShoutCreate))(shout);
+	*players = fillEntries(shout, readPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side), code);
+	writeI32(shout, ShoutTeamCode, (int32_t)code);
+	writeI32(shout, ShoutClock, clock);
+	shout[ChangeSide] = (uint8_t)side;
+	return shout;
+}
+
+// The change's deleting destructor, vtable slot 0.
+static void deleteChange(uint8_t *change) {
+	MatchDeleteFn destroy = NULL;
+	memcpy(&destroy, readPointer(change, 0), sizeof destroy);
+	destroy(change, 1);
 }
 
 // As the UI's team shout: each player on the pitch gets the code, in the constructor's entries.
@@ -179,6 +295,30 @@ static unsigned fillEntries(uint8_t *shout, const uint8_t *team, const uint32_t 
 		++filled;
 	}
 	return filled;
+}
+
+// Whether `change` is a shout the trainer queued and the recorder's hook hasn't stamped yet.
+static bool isQueuedShout(const uint8_t *change) {
+	if (change[ChangeType] != ChangeTypeShout) {
+		return false;
+	}
+	const int32_t clock = readI32(change, ShoutClock);
+	return clock <= ShoutTickMarker && clock >= ShoutTickMarker - ShoutMaxTick;
+}
+
+// Puts `shout` in place of one still waiting in the session's list, so a second Apply changes the
+// choice rather than giving two shouts; false if none is waiting.
+static bool replaceQueuedShout(uint8_t *session, uint8_t *shout) {
+	uint8_t **end = (uint8_t **)readPointer(session, SessionChanges + 8);
+	for (uint8_t **change = (uint8_t **)readPointer(session, SessionChanges); change < end;
+		++change) {
+		if (*change && isQueuedShout(*change)) {
+			deleteChange(*change);
+			*change = shout;
+			return true;
+		}
+	}
+	return false;
 }
 
 // Appends to the session's change list, growing it in the game's pool as its vectors do.

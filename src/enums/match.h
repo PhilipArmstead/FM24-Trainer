@@ -23,10 +23,31 @@ enum MatchRecord {
 enum MatchShout {
 	ShoutNone = 1,
 	ShoutEncourage = 2,
-	ShoutBerate = 256,      // the highest code; each is a power of two
-	ShoutMaxDelay = 24000,  // ticks: about a match
+	ShoutBerate = 256, // the highest code; each is a power of two
+	ShoutCount = 8,
+	ShoutMaxTick = 48000, // GAME_MATCH__Run stops every match by 48001
+	ShoutLeadTicks =
+		240, // a shout's least distance past the viewer, whose reports are ~120 ticks apart
 	ShoutMaxChanges = 1024, // the most changes a record's list is reordered with (a match has ~30)
-	// A queued shout's clock (ShoutClock) is ShoutDelayMarker minus its delay until the recorder's
-	// hook stamps it; no real clock is negative.
-	ShoutDelayMarker = -1000000,
+	// A queued shout's clock (ShoutClock) is ShoutTickMarker minus the tick it is for until the
+	// recorder's hook stamps it; no real clock is negative.
+	ShoutTickMarker = -1000000,
+};
+
+// What a shout search must achieve (bits of the search_start job's "goals=").
+enum MatchGoal {
+	GoalBetterResult = 1,   // a better goal difference for the human side than the no-shout ending
+	GoalNoInjuries = 2,     // no player of the human side goes off injured after the shout
+	GoalNoCards = 4,        // no card for the human side after the shout
+	GoalOpponentInjury = 8, // at least one opposition player goes off injured after the shout
+	GoalAll = 15,
+};
+
+enum MatchSearch {
+	MatchSearchStep = 60,      // ticks between candidate shout times: 15 seconds
+	MatchSearchCoarsest = 64,  // steps between the first pass's times: 16 minutes
+	MatchSearchMaxTicks = 512, // candidate times: over two hours at 15 seconds
+	MatchSearchMaxShown = 200, // futures a poll lists
+	MatchSearchLineLength = 160,
+	MatchSearchTimeLength = 16,
 };

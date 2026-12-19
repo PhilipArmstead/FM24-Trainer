@@ -25,3 +25,11 @@ typedef struct MatchPrediction {
 	size_t changes;      // how many changes the record holds
 	bool finished;
 } MatchPrediction;
+
+// A searched future: the team shout `shout` at `tick`, and the ending it leads to.
+typedef struct MatchFuture {
+	uint32_t shout;
+	uint32_t tick;
+	int goalDifference; // the human side's, at the end
+	MatchPrediction ending;
+} MatchFuture;

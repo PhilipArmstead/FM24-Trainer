@@ -52,3 +52,16 @@ void client_copySchedule(uint32_t team, char *reply, size_t size);
 // Replays the watched match's record and predicts its ending, injecting the DLL if needed; the
 // result line goes to `reply`.
 void client_predictMatch(char *reply, size_t size);
+
+// Starts the shout search for `goals` (MatchGoal bits); the result line goes to `reply`.
+void client_startSearch(uint32_t goals, char *reply, size_t size);
+
+// The shout search's state: `out` gets the result line and, if there is one, a blank line and the
+// list (lines of matchSearch_formatFuture). Returns false only if memory runs out.
+bool client_pollSearch(ByteBuffer *out);
+
+// Stops the shout search; the result line goes to `reply`.
+void client_stopSearch(char *reply, size_t size);
+
+// Queues the team shout `shout` for `tick` in the watched match; the result line goes to `reply`.
+void client_applyShout(uint32_t shout, uint32_t tick, char *reply, size_t size);

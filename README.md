@@ -86,6 +86,24 @@ of the match. The recording starts when the trainer's DLL is
 loaded, so click any button before kick-off; otherwise the match is recorded
 from its next change.
 
+To find a shout that changes the ending, pause the match, tick the goals and
+click **Search shouts**. The trainer tries each of the eight team shouts at
+every later time from a match minute ahead (16 minutes apart first, then ever
+finer, down to 15 seconds), plays each future to the end on all but one of your
+processor's threads, and lists the futures that meet every ticked goal, best
+result first, under a "No shout" row with the ending as things stand:
+
+- **Better result**: a better goal difference than with no shout.
+- **No injuries**, **No cards**: none for your side after the shout.
+- **Opposition injury**: at least one opposition player goes off injured after
+  the shout.
+
+Pick a future and click **Apply shout** while the match is still paused: the
+trainer gives that shout at that exact time once you resume. Applying another
+before then replaces it. A change made after the search started (yours or the
+AI's) makes the list stale; search again. Turn off your assistant's in-match
+changes while you use it.
+
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding
 the game while the DLL loads makes the trainer time out.

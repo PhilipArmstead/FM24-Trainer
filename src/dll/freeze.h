@@ -9,6 +9,8 @@
 #include "enums/freeze.h"
 #include "types/freeze.h"
 
+#include <stdbool.h>
+
 
 // Pauses every other thread of the process where it is blocked in a system call (so it holds no
 // lock half-way), runs `work(context)` on a new thread and resumes them all afterwards.
@@ -18,3 +20,6 @@ FreezeResult freeze_run(FreezeWorkFn work, void *context);
 // such as a match replay, which a freeze could never pause.
 void freeze_hold(void);
 void freeze_release(void);
+
+// Whether a freeze or a replay is under way, so a freeze now would have to wait.
+bool freeze_isBusy(void);

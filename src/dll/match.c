@@ -14,6 +14,7 @@
 
 // The job thread's input stream: the game constructs it and owns its storage, so it is kept.
 static uint8_t *inputBuffer;
+static SRWLOCK copyLock = SRWLOCK_INIT;
 
 static void setInput(uint8_t *buffer, uint8_t *bytes, size_t size);
 static void readSide(const uint8_t *team, MatchSide *side);
@@ -53,10 +54,12 @@ void match_run(uint8_t *match, const int32_t untilTick) {
 }
 
 uint8_t *match_copy(const uint8_t *match) {
+	AcquireSRWLockExclusive(&copyLock);
 	uint8_t *copy = ((MatchCreateFn)game_getFunction(RvaMatchCreate))();
 	if (copy) {
 		((MatchCopyFn)game_getFunction(RvaMatchCopy))(copy, match);
 	}
+	ReleaseSRWLockExclusive(&copyLock);
 	return copy;
 }
 
@@ -72,7 +75,29 @@ void match_read(const uint8_t *match, MatchPrediction *out) {
 void match_delete(uint8_t *match) {
 	MatchDeleteFn destroy = NULL;
 	memcpy(&destroy, readPointer(match, 0), sizeof destroy);
+	AcquireSRWLockExclusive(&copyLock);
 	destroy(match, 1);
+	ReleaseSRWLockExclusive(&copyLock);
+}
+
+int match_findHumanSide(const uint8_t *match) {
+	bool human[2] = {false, false};
+	for (int side = 0; side < 2; ++side) {
+		const uint8_t *team = readPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side);
+		const uint8_t *manager = team ? readPointer(team, TeamManager) : NULL;
+		uint32_t flags = 0;
+		if (manager) {
+			memcpy(&flags, manager + ManagerFlags, sizeof flags);
+		}
+		human[side] = (flags & ManagerHumanInControl) != 0;
+	}
+	return human[0] == human[1] ? -1 : human[1];
+}
+
+uint32_t match_getClock(const uint8_t *match) {
+	uint32_t clock = 0;
+	memcpy(&clock, match + MatchClock, sizeof clock);
+	return clock;
 }
 
 // Points the buffer's input stream at `bytes` and clears its error.

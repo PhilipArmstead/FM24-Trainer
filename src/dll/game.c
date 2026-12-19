@@ -55,6 +55,11 @@ static const Signature signatures[] = {
 	SIGNATURE(RvaShoutCreate, "shout_create", "\x56\x48\x83\xEC\x20\x48\x89\xCE\xC7"),
 	SIGNATURE(RvaPoolAllocate, "pool_allocate", "\x41\x56\x56\x57\x53\x48\x83\xEC\x28"),
 	SIGNATURE(RvaPoolFree, "pool_free", "\x56\x48\x83\xEC\x20\x48\x85\xD2\x0F"),
+	SIGNATURE(
+		RvaQueueChanges,
+		"queue_changes",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53\x48\x83\xEC\x48"
+	),
 };
 
 static uint8_t *base;

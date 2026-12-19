@@ -18,7 +18,9 @@ typedef struct Job {
 	uint32_t team;     // schedule_copy: "team=<TeamIndex>"
 	bool hasTeam;
 	uint32_t shout; // inject_shout: "shout=<code>", a power of two from ShoutEncourage to ShoutBerate
-	uint32_t delay; // inject_shout: "delay=<ticks>" after the session's next stop, 1 to ShoutMaxDelay
+	uint32_t tick;  // inject_shout: "tick=<tick>" it applies at, 1 to ShoutMaxTick
+	uint32_t goals; // search_start: "goals=<MatchGoal bits>", 1 to GoalAll
 	bool hasShout;
-	bool hasDelay;
+	bool hasTick;
+	bool hasGoals;
 } Job;

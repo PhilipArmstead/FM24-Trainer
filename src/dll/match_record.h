@@ -21,3 +21,6 @@ bool matchRecord_enable(void);
 // (MatchNoTick if none), how many changes it holds and its generation (counting from 1). False if
 // none has been recorded yet or memory runs out.
 bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes, uint64_t *generation);
+
+// The latest record's generation (0 if none yet).
+uint64_t matchRecord_getGeneration(void);

@@ -91,6 +91,9 @@ enum GameFunction {
 		0x1C33F40, // TOUCHLINE_TEAM_TALK_AS_TACTIC_CHANGE ctor (change): 11 empty entries
 	RvaPoolAllocate = 0x18FEF20, // (pool, bytes): the blocks change vectors live in
 	RvaPoolFree = 0x18FF320,     // (pool, block, bytes)
+	// (match, {start, end, capacity} of changes, tick, side or -1): clones each change to apply at
+	// `tick`, first deleting that side's changes at or after it (GAME_MATCH__queue_tactic_changes)
+	RvaQueueChanges = 0x1ACC2D0,
 };
 
 // Game data.
@@ -214,11 +217,18 @@ enum MatchLayout {
 	// The session and a touchline shout (TACTIC_CHANGE type 17), as the game's UI builds one in
 	// sub_14025D290.
 	SessionManagerSessions = 8, // vector<GAME_MATCH_SESSION *>: {start, end}
+	SessionClients = 40,        // vector<GAME_MATCH_CLIENT *>: {start, end}; the viewer's is first
 	SessionMatch = 64,          // GAME_MATCH *: the session's own copy, at kick-off's line-up
 	SessionChanges = 256, // vector<TACTIC_CHANGE *>: {start, end, capacity}, applied at its next stop
 	ChangeMinute = 12,    // u8
 	ChangeType = 13,      // u8
 	ChangeSide = 14,      // i8: 0 home, 1 away
+	// The session's record of its viewer (GAME_MATCH_CLIENT, knowledge base: "FM24 Live Match State
+	// and Interventions").
+	ClientRunUntil = 196, // i32: the tick the viewer may simulate up to, at or just past its clock
+	ClientPauseRequested = 208, // u8: the viewer has the match paused (sub_1412C9F00)
+	ClientPausedOther = 212,    // u8: held for another reason
+	ClientApplyChanges = 216,   // i32: 0 changes wait for a stoppage, 1 the viewer's next report does
 	ChangeTypeShout = 17,
 	ShoutSize = 56,
 	ShoutEntries =

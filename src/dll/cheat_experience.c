@@ -174,6 +174,9 @@ static void stopTimer(void) {
 static DWORD WINAPI runTimer(LPVOID parameter) {
 	(void)parameter;
 	while (WaitForSingleObject(stopEvent, MatchExperienceIntervalMs) == WAIT_TIMEOUT) {
+		if (freeze_isBusy()) {
+			continue; // waiting to freeze would stall every replay thread of a running search
+		}
 		Pass pass = {0};
 		(void)runPass(&pass);
 	}

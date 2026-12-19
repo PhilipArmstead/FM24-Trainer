@@ -48,19 +48,30 @@ bool job_parse(char *text, Job *job) {
 	return true;
 }
 
-// Whether the job has the keys its command needs and none it doesn't use.
+// Whether the job has the key(s) its command needs.
+static bool hasRequiredKeys(const Job *job) {
+	switch (job->command) {
+		case JobTrainingTalks:
+		case JobScheduleTeams:
+		case JobSearchPoll: return job->output[0] != 0;
+		case JobPerfectIntake:
+		case JobMatchExperience: return job->enabled != JobSwitchUnset;
+		case JobScheduleCopy: return job->hasTeam;
+		case JobPredictMatch:
+		case JobSearchStop: return true;
+		case JobInjectShout: return job->hasShout && job->hasTick;
+		case JobSearchStart: return job->hasGoals;
+		case JobNone: return false;
+	}
+	return false;
+}
+
+// Whether the job has the keys its command needs and none it doesn't use: a team only means
+// something to schedule_copy, a shout and a tick only to inject_shout, goals only to search_start.
 static bool hasRightKeys(const Job *job) {
-	const bool complete = (job->command == JobTrainingTalks || job->command == JobScheduleTeams)
-													? job->output[0] != 0
-												: job->command == JobPerfectIntake || job->command == JobMatchExperience
-													? job->enabled != JobSwitchUnset
-												: job->command == JobScheduleCopy ? job->hasTeam
-												: job->command == JobPredictMatch ? true
-												: job->command == JobInjectShout  ? job->hasShout && job->hasDelay
-																													: false;
-	// A team only means something to schedule_copy, a shout and a delay only to inject_shout.
-	return complete && job->hasTeam == (job->command == JobScheduleCopy) &&
-				 (!(job->hasShout || job->hasDelay) || job->command == JobInjectShout);
+	return hasRequiredKeys(job) && job->hasTeam == (job->command == JobScheduleCopy) &&
+				 (job->hasShout || job->hasTick) == (job->command == JobInjectShout) &&
+				 job->hasGoals == (job->command == JobSearchStart);
 }
 
 void job_writeResult(const char *format, ...) {
@@ -93,6 +104,9 @@ static JobCommand parseCommand(const char *value) {
 		{"schedule_copy", JobScheduleCopy},
 		{"predict_match", JobPredictMatch},
 		{"inject_shout", JobInjectShout},
+		{"search_start", JobSearchStart},
+		{"search_poll", JobSearchPoll},
+		{"search_stop", JobSearchStop},
 	};
 	for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
 		if (strcmp(value, commands[i].name) == 0) {
@@ -126,9 +140,13 @@ static bool parseLine(Job *job, const char *key, const char *value) {
 										job->shout <= ShoutBerate && (job->shout & (job->shout - 1)) == 0;
 		return job->hasShout;
 	}
-	if (strcmp(key, "delay") == 0) {
-		job->hasDelay = parseU32(value, &job->delay) && job->delay >= 1 && job->delay <= ShoutMaxDelay;
-		return job->hasDelay;
+	if (strcmp(key, "tick") == 0) {
+		job->hasTick = parseU32(value, &job->tick) && job->tick >= 1 && job->tick <= ShoutMaxTick;
+		return job->hasTick;
+	}
+	if (strcmp(key, "goals") == 0) {
+		job->hasGoals = parseU32(value, &job->goals) && job->goals >= 1 && job->goals <= GoalAll;
+		return job->hasGoals;
 	}
 	if (strcmp(key, "enabled") == 0) {
 		job->enabled = strcmp(value, "1") == 0   ? JobSwitchOn

@@ -59,6 +59,9 @@ static void runJob(char *text) {
 		case JobScheduleCopy: job_copySchedule(&job); break;
 		case JobPredictMatch: job_predictMatch(&job); break;
 		case JobInjectShout: job_injectShout(&job); break;
+		case JobSearchStart: job_startSearch(&job); break;
+		case JobSearchPoll: job_pollSearch(&job); break;
+		case JobSearchStop: job_stopSearch(&job); break;
 	}
 }
 
