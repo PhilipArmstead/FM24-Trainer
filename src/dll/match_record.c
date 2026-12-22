@@ -14,6 +14,7 @@
 #include "enums/game.h"
 #include "enums/match.h"
 
+#include <stdio.h>
 #include <string.h>
 #include <windows.h>
 
@@ -32,18 +33,28 @@ static void installHook(void *context);
 static char onSerialize(uint8_t *match, uint8_t *stream, int64_t zero);
 static void keepRecord(const uint8_t *match, const uint8_t *stream);
 
-bool matchRecord_enable(void) {
-	if (enabled) {
-		return matchPause_start();
+bool matchRecord_enable(char *error, const size_t size) {
+	if (!enabled) {
+		bool installed = false;
+		const FreezeResult frozen = freeze_run(installHook, &installed);
+		if (frozen != FreezeOk || !installed) {
+			(void)snprintf(
+				error,
+				size,
+				frozen == FreezeNotPaused ? "the game is busy (is the match harness running?)"
+																	: "cannot install the match recorder; see the log"
+			);
+			log_message("match recorder: cannot install its hook");
+			return false;
+		}
+		enabled = true;
+		log_message("match recorder on");
 	}
-	bool installed = false;
-	if (freeze_run(installHook, &installed) != FreezeOk || !installed) {
-		log_message("match recorder: cannot install its hook");
+	if (!matchPause_start()) {
+		(void)snprintf(error, size, "cannot start the match recorder; see the log");
 		return false;
 	}
-	enabled = true;
-	log_message("match recorder on");
-	return matchPause_start();
+	return true;
 }
 
 bool matchRecord_copy(ByteBuffer *out, uint32_t *tick, size_t *changes, uint64_t *generation) {

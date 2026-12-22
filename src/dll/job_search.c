@@ -10,11 +10,11 @@
 
 
 void job_startSearch(const Job *job) {
-	if (!matchRecord_enable()) {
-		job_writeResult("error: cannot install the match recorder; see the log");
+	char line[ProtocolResultLength];
+	if (!matchRecord_enable(line, sizeof line)) {
+		job_writeResult("error: %s", line);
 		return;
 	}
-	char line[ProtocolResultLength];
 	(void)matchSearch_start(job->goals, line, sizeof line);
 	job_writeResult("%s", line);
 }

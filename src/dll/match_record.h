@@ -14,8 +14,8 @@
 
 
 // Installs the hook (pausing the game's threads) and starts the paused match's rebuilding (see
-// match_pause.h) unless both are in already; false if either can't.
-bool matchRecord_enable(void);
+// match_pause.h) unless both are in already. On failure, `error` says why.
+bool matchRecord_enable(char *error, size_t size);
 
 // Copies the latest record to `out` (replacing its contents), with the tick of its latest change
 // (MatchNoTick if none), how many changes it holds and its generation (counting from 1). False if

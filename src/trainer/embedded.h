@@ -13,6 +13,9 @@
 // The extracted DLL's path; creates its directory. On failure, `error` says why.
 bool embedded_getDllPath(wchar_t *out, size_t size, char *error, size_t errorSize);
 
+// The same for the DLL's log, which may not exist yet.
+bool embedded_getLogPath(wchar_t *out, size_t size, char *error, size_t errorSize);
+
 // Writes the built-in DLL to `path` unless an identical copy is already there. On failure, `error`
 // says why.
 bool embedded_extract(const wchar_t *path, char *error, size_t errorSize);

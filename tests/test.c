@@ -78,6 +78,8 @@ static void registerTests(void) {
 	embeddedTest_register();
 	clientTest_register();
 	windowTest_register();
+	tableTest_register();
+	layoutTest_register();
 }
 
 int main(void) {

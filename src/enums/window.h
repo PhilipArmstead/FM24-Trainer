@@ -6,14 +6,21 @@
 
 
 enum WindowControl {
-	WindowTalksButton = 1,
+	WindowLabel = 99, // every label nothing changes
+	// From 100, clear of IDOK and IDCANCEL, which IsDialogMessage sends for Enter and Esc.
+	WindowClubTab = 100, // the tabs are in the order of their pages
+	WindowTrainingTab,
+	WindowMatchTab,
+	WindowHelpTab,
 	WindowStatusLabel,
-	WindowResultsBox,
 	WindowIntakeCheckbox,
 	WindowExperienceCheckbox,
+	WindowTalksButton,
+	WindowTalksList,
 	WindowScheduleTeamCombo,
 	WindowScheduleButton,
 	WindowPredictButton,
+	WindowPredictionLabel,
 	WindowGoalResultCheckbox,
 	WindowGoalInjuriesCheckbox,
 	WindowGoalCardsCheckbox,
@@ -21,6 +28,51 @@ enum WindowControl {
 	WindowSearchButton,
 	WindowApplyButton,
 	WindowFuturesList,
+	WindowHelpBox,
+};
+
+typedef enum WindowPage {
+	WindowPageAll, // shown on every page
+	WindowPageClub,
+	WindowPageTraining,
+	WindowPageMatch,
+	WindowPageHelp,
+} WindowPage;
+
+typedef enum WindowFont {
+	WindowFontText,
+	WindowFontStrong,
+	WindowFontTitle,
+	WindowFontCount,
+} WindowFont;
+
+typedef enum WindowLook {
+	WindowLookPlain,
+	WindowLookMuted,
+	WindowLookOnWhite,
+	WindowLookFramed, // white, with a line drawn around it
+	WindowLookMutedOnWhite,
+	WindowLookTab,
+	WindowLookPrimary, // the page's main button
+} WindowLook;
+
+enum WindowColour {
+	ColourWhite = RGB(255, 255, 255),
+	ColourBackground = RGB(244, 245, 247),
+	ColourLine = RGB(220, 223, 229),
+	ColourText = RGB(27, 30, 36),
+	ColourMuted = RGB(91, 99, 112),
+	ColourDisabled = RGB(150, 156, 166),
+	ColourAccent = RGB(31, 95, 208),
+	ColourAccentPressed = RGB(23, 74, 166),
+	ColourSelected = RGB(227, 236, 252),
+	ColourError = RGB(179, 38, 30),
+};
+
+enum WindowTable {
+	TableFutureColumns = 6,
+	TableTalkColumns = 7,
+	TableNameWidth = 30, // the talk table's name column (job_talks.c)
 };
 
 enum WindowTimer {
@@ -41,23 +93,24 @@ enum WindowScheduleItem {
 enum WindowLayout {
 	WindowWidth = 1000,
 	WindowHeight = 640,
-	WindowMargin = 8,
-	WindowButtonWidth = 180,
-	WindowButtonHeight = 28,
-	WindowCheckboxWidth = 170,
-	WindowComboWidth = 260,
-	WindowComboListHeight = 240, // the combo box with its list open
-	WindowScheduleButtonWidth = 230,
-	WindowPredictButtonWidth = 180,
-	WindowGoalWidth = 130,
-	WindowSearchButtonWidth = 140,
-	WindowApplyButtonWidth = 120,
-	WindowFuturesHeight = 200,
-	WindowFontHeight = -13, // Consolas at 10 pt on a 96 dpi screen
+	WindowMinWidth = 900,
+	WindowMinHeight = 520,
+	WindowSidebarWidth = 170,
+	WindowStatusHeight = 32,
+	WindowMargin = 24,
+	WindowBottomMargin = 20,
+	WindowCornerSize = 10,
+	WindowDotSize = 8,
+	WindowTabIndent = 14,
+	WindowRowHeight = 32,
+	WindowHelpMargin = 12,
+	WindowTextHeight = -14, // pixels, as CreateFontW takes a character height
+	WindowTitleHeight = -22,
+	WindowButtonTextLength = 64,
 };
 
 enum WindowMessage {
-	WindowTalksDone = WM_APP + 1, // the talks have finished: their text is in window.c's finishedText
+	WindowTalksDone = WM_APP + 1, // the talks have finished: their text is in window.c's talksText
 	WindowIntakeDone,        // the perfect intake switch has finished: its result is in window.c's
 													 // intakeReply
 	WindowExperienceDone,    // the match experience switch has finished: its result is in window.c's

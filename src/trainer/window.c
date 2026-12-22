@@ -5,62 +5,32 @@
 #include "common/buffer.h"
 #include "common/match_search.h"
 #include "common/training_schedule.h"
+#include "defines/window.h"
 #include "enums/match.h"
 #include "enums/protocol.h"
+#include "enums/talks.h"
 #include "enums/window.h"
 #include "trainer/client.h"
+#include "trainer/embedded.h"
+#include "trainer/layout.h"
+#include "trainer/table.h"
 
 #include <limits.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+// After windows.h, which it needs.
+#include <commctrl.h>
+#include <objbase.h>
+#include <shellapi.h>
 
 
 static const wchar_t className[] = L"Fm24TrainerWindow";
-static const wchar_t introduction[] =
-	L"Load a save and keep the game idle (not processing), then click Hold training talks.\r\n\r\n"
-	L"The trainer loads its DLL into fm.exe and gives every player of your club the training talk\r\n"
-	L"the game is predicted to accept, as the quick chat on the training screen would.\r\n\r\n"
-	L"Perfect youth intake: while it is ticked, every club a human manages gets the most youth\r\n"
-	L"intake players the game allows, all of the best quality tier, with PA 170-200, the best CA\r\n"
-	L"for it, the best personality and hidden attributes, the late developer mark (the head of "
-	L"youth\r\n"
-	L"development then rates them on current ability) and a 5-star preview. Tick it before your\r\n"
-	L"club's preview day (about three months before the intake): the number of players and their\r\n"
-	L"tier are fixed then. It lasts until you untick it or the game exits; tick it again after\r\n"
-	L"changing club.\r\n\r\n"
-	L"Max match experience: while it is ticked, every player at a club a human manages has match\r\n"
-	L"experience 150 (the top band) and ability cap tier 5 (no cap on CA growth), rewritten every "
-	L"5\r\n"
-	L"seconds while the game is idle. A player who leaves those clubs gets 1 for both. It lasts\r\n"
-	L"until you untick it or the game exits; unticking it leaves the values as they are.\r\n\r\n"
-	L"Copy week to rest of season: pick a team (opening the list loads the human clubs' teams),\r\n"
-	L"then click the button. The team's training week of today is copied onto every later week up\r\n"
-	L"to the end of its season, as the training calendar's paste would: the week's match sessions\r\n"
-	L"are left out and the game fits each week around its own fixtures. Every later week's "
-	L"schedule\r\n"
-	L"is replaced.\r\n\r\n"
-	L"Predict match ending: replays the match you are watching from its kick-off and every change\r\n"
-	L"made so far (shouts, substitutions, team talks, yours and the AI's), and shows how it ends "
-	L"if\r\n"
-	L"nothing else changes: the score, cards and players injured off for each side. The trainer\r\n"
-	L"records a match once its DLL is loaded, so click any button before kick-off (or the match "
-	L"is\r\n"
-	L"recorded from its next change). A replay takes a few seconds.\r\n\r\n"
-	L"Search shouts: pause the match, tick the goals and click Search shouts. The trainer tries\r\n"
-	L"each of the eight team shouts at every later time (16 minutes apart first, then finer, down\r\n"
-	L"to 15 seconds), plays each to the end, and lists the futures meeting every ticked goal, "
-	L"best\r\n"
-	L"result first, under a No shout row with the ending as things stand. Better result: a better\r\n"
-	L"goal difference than with no shout. No injuries, No cards: none for your side after the\r\n"
-	L"shout. Opposition injury: at least one opposition player goes off injured after it. Pick a\r\n"
-	L"future and click Apply shout (the match still paused): the trainer gives that shout at that\r\n"
-	L"exact time. A change made after the search started (yours or the AI's) makes the list stale.";
-
-// The text runTalks hands to the window, or NULL. One job runs at a time (the button is disabled
-// meanwhile), and posting WindowTalksDone orders the write before the window reads it.
-static wchar_t *finishedText;
+// What runTalks hands to the window. One job runs at a time (the button is disabled meanwhile), and
+// posting WindowTalksDone orders the write before the window reads it.
+static ByteBuffer talksText;
+static bool talksTextComplete;
 // The same for the perfect intake switch (the checkbox is disabled meanwhile).
 static bool intakeRequested;
 static char intakeReply[ProtocolResultLength];
@@ -90,11 +60,12 @@ static uint32_t applyTick;
 static char applyReply[ProtocolResultLength];
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
-static void createControls(HWND window);
-static void layOutControls(HWND window);
+static void handleCommand(HWND window, int control, int code);
+static LRESULT handleNotification(HWND window, const NMHDR *header);
+static void openLog(HWND window);
 static void startTalks(HWND window);
 static DWORD WINAPI runTalks(LPVOID parameter);
-static void showResult(HWND window, wchar_t *text);
+static void showTalks(HWND window);
 static void startIntake(HWND window);
 static DWORD WINAPI runIntake(LPVOID parameter);
 static void showIntakeResult(HWND window);
@@ -117,27 +88,29 @@ static void startPoll(HWND window, bool stop);
 static DWORD WINAPI runPoll(LPVOID parameter);
 static void showPoll(HWND window);
 static void showFutures(HWND window, const char *list);
+static void nameSelectedShout(HWND window);
 static void endSearching(HWND window);
 static void startApply(HWND window);
 static DWORD WINAPI runApply(LPVOID parameter);
 static void showApplied(HWND window);
 static void showStatus(HWND window, const char *utf8);
+static const char *skipOk(const char *reply);
 
 int window_run(HINSTANCE instance, const int show) {
 	const WNDCLASSW windowClass = {
 		.lpfnWndProc = handleMessage,
 		.hInstance = instance,
 		.hCursor = LoadCursorW(NULL, IDC_ARROW),
-		.hbrBackground = GetSysColorBrush(COLOR_BTNFACE),
 		.lpszClassName = className,
 	};
+	(void)CoInitializeEx(NULL, COINIT_APARTMENTTHREADED); // what opens the log may need it
 	if (!RegisterClassW(&windowClass)) {
 		return 1;
 	}
 	HWND window = CreateWindowW(
 		className,
 		L"FM24 Trainer",
-		WS_OVERLAPPEDWINDOW,
+		WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN,
 		CW_USEDEFAULT,
 		CW_USEDEFAULT,
 		WindowWidth,
@@ -153,8 +126,14 @@ int window_run(HINSTANCE instance, const int show) {
 	ShowWindow(window, show);
 	MSG message;
 	while (GetMessageW(&message, NULL, 0, 0) > 0) {
-		TranslateMessage(&message);
-		DispatchMessageW(&message);
+		if (message.message == WM_KEYDOWN && message.wParam == VK_ESCAPE &&
+				message.hwnd == GetDlgItem(window, WindowHelpBox)) {
+			continue; // a multi-line edit control would close the window
+		}
+		if (!IsDialogMessageW(window, &message)) { // moves the focus with Tab
+			TranslateMessage(&message);
+			DispatchMessageW(&message);
+		}
 	}
 	return (int)message.wParam;
 }
@@ -183,36 +162,33 @@ wchar_t *window_convertToDisplayText(const char *utf8) {
 static LRESULT CALLBACK
 handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM lParam) {
 	switch (message) {
-		case WM_CREATE: createControls(window); return 0;
-		case WM_SIZE: layOutControls(window); return 0;
-		case WM_COMMAND:
-			if (LOWORD(wParam) == WindowTalksButton && HIWORD(wParam) == BN_CLICKED) {
-				startTalks(window);
-			} else if (LOWORD(wParam) == WindowIntakeCheckbox && HIWORD(wParam) == BN_CLICKED) {
-				startIntake(window);
-			} else if (LOWORD(wParam) == WindowExperienceCheckbox && HIWORD(wParam) == BN_CLICKED) {
-				startExperience(window);
-			} else if (LOWORD(wParam) == WindowScheduleTeamCombo && HIWORD(wParam) == CBN_DROPDOWN) {
-				startTeams(window);
-			} else if (LOWORD(wParam) == WindowScheduleButton && HIWORD(wParam) == BN_CLICKED) {
-				startCopy(window);
-			} else if (LOWORD(wParam) == WindowPredictButton && HIWORD(wParam) == BN_CLICKED) {
-				startPrediction(window);
-			} else if (LOWORD(wParam) == WindowSearchButton && HIWORD(wParam) == BN_CLICKED) {
-				startSearch(window);
-			} else if (LOWORD(wParam) == WindowApplyButton && HIWORD(wParam) == BN_CLICKED) {
-				startApply(window);
-			}
+		case WM_CREATE:
+			layout_createControls(window);
+			CheckDlgButton(window, WindowGoalResultCheckbox, BST_CHECKED);
 			return 0;
+		case WM_SIZE: layout_placeControls(window); return 0;
+		// NOLINTBEGIN(performance-no-int-to-ptr): how Windows passes these messages' parameters
+		case WM_GETMINMAXINFO:
+			((MINMAXINFO *)lParam)->ptMinTrackSize = (POINT){WindowMinWidth, WindowMinHeight};
+			return 0;
+		case WM_ERASEBKGND: layout_paintBackground(window, (HDC)wParam); return 1;
+		case WM_DRAWITEM: layout_drawButton((const DRAWITEMSTRUCT *)lParam); return TRUE;
+		case WM_CTLCOLORSTATIC: return (LRESULT)layout_colourControl((HWND)lParam, (HDC)wParam);
+		case WM_SETCURSOR:
+			if ((HWND)wParam == GetDlgItem(window, WindowStatusLabel) && layout_hasStatusError()) {
+				SetCursor(LoadCursorW(NULL, IDC_HAND));
+				return TRUE;
+			}
+			return DefWindowProcW(window, message, wParam, lParam);
+		case WM_NOTIFY: return handleNotification(window, (const NMHDR *)lParam);
+		// NOLINTEND(performance-no-int-to-ptr)
+		case WM_COMMAND: handleCommand(window, LOWORD(wParam), HIWORD(wParam)); return 0;
 		case WM_TIMER:
 			if (wParam == WindowSearchTimer) {
 				startPoll(window, false);
 			}
 			return 0;
-		case WindowTalksDone:
-			showResult(window, finishedText);
-			finishedText = NULL;
-			return 0;
+		case WindowTalksDone: showTalks(window); return 0;
 		case WindowIntakeDone: showIntakeResult(window); return 0;
 		case WindowExperienceDone: showExperienceResult(window); return 0;
 		case WindowScheduleTeamsDone: showTeams(window); return 0;
@@ -226,206 +202,89 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 	}
 }
 
-static HWND createControl(
-	HWND parent,
-	const wchar_t *type,
-	const wchar_t *text,
-	const DWORD style,
-	const int id
-) {
-	HWND control = CreateWindowExW(
-		0,
-		type,
-		text,
-		WS_CHILD | WS_VISIBLE | style,
-		0,
-		0,
-		0,
-		0,
-		parent,
-		(HMENU)(INT_PTR)id, // NOLINT(performance-no-int-to-ptr): how Windows takes a child's ID
-		GetModuleHandleW(NULL),
-		NULL
-	);
-	SendMessageW(control, WM_SETFONT, (WPARAM)GetStockObject(DEFAULT_GUI_FONT), TRUE);
-	return control;
-}
-
-static void createControls(HWND window) {
-	createControl(window, L"BUTTON", L"Hold training talks", BS_PUSHBUTTON, WindowTalksButton);
-	createControl(window, L"BUTTON", L"Perfect youth intake", BS_AUTOCHECKBOX, WindowIntakeCheckbox);
-	createControl(
-		window, L"BUTTON", L"Max match experience", BS_AUTOCHECKBOX, WindowExperienceCheckbox
-	);
-	createControl(window, L"STATIC", L"", SS_LEFTNOWORDWRAP, WindowStatusLabel);
-	createControl(
-		window, L"COMBOBOX", L"", CBS_DROPDOWNLIST | WS_VSCROLL | WS_TABSTOP, WindowScheduleTeamCombo
-	);
-	createControl(
-		window, L"BUTTON", L"Copy week to rest of season", BS_PUSHBUTTON, WindowScheduleButton
-	);
-	createControl(window, L"BUTTON", L"Predict match ending", BS_PUSHBUTTON, WindowPredictButton);
-	createControl(window, L"BUTTON", L"Better result", BS_AUTOCHECKBOX, WindowGoalResultCheckbox);
-	CheckDlgButton(window, WindowGoalResultCheckbox, BST_CHECKED);
-	createControl(window, L"BUTTON", L"No injuries", BS_AUTOCHECKBOX, WindowGoalInjuriesCheckbox);
-	createControl(window, L"BUTTON", L"No cards", BS_AUTOCHECKBOX, WindowGoalCardsCheckbox);
-	createControl(
-		window, L"BUTTON", L"Opposition injury", BS_AUTOCHECKBOX, WindowGoalOpponentCheckbox
-	);
-	createControl(window, L"BUTTON", L"Search shouts", BS_PUSHBUTTON, WindowSearchButton);
-	createControl(window, L"BUTTON", L"Apply shout", BS_PUSHBUTTON, WindowApplyButton);
-	HWND futures = createControl(
-		window,
-		L"LISTBOX",
-		L"",
-		WS_BORDER | WS_VSCROLL | LBS_NOTIFY | LBS_NOINTEGRALHEIGHT,
-		WindowFuturesList
-	);
-	HWND results = createControl(
-		window,
-		L"EDIT",
-		introduction,
-		WS_BORDER | WS_VSCROLL | WS_HSCROLL | ES_MULTILINE | ES_READONLY | ES_AUTOVSCROLL |
-			ES_AUTOHSCROLL,
-		WindowResultsBox
-	);
-	// The table lines up in columns, so it needs a fixed-width font. Kept for the process's life.
-	HFONT font = CreateFontW(
-		WindowFontHeight,
-		0,
-		0,
-		0,
-		FW_NORMAL,
-		FALSE,
-		FALSE,
-		FALSE,
-		DEFAULT_CHARSET,
-		OUT_DEFAULT_PRECIS,
-		CLIP_DEFAULT_PRECIS,
-		CLEARTYPE_QUALITY,
-		FIXED_PITCH | FF_MODERN,
-		L"Consolas"
-	);
-	if (font) {
-		SendMessageW(results, WM_SETFONT, (WPARAM)font, TRUE);
-		SendMessageW(futures, WM_SETFONT, (WPARAM)font, TRUE);
+static void handleCommand(HWND window, const int control, const int code) {
+	if (control == WindowScheduleTeamCombo && code == CBN_DROPDOWN) {
+		startTeams(window);
+	}
+	if (code != BN_CLICKED) { // STN_CLICKED, the status label's, is the same
+		return;
+	}
+	switch (control) {
+		case WindowClubTab:
+		case WindowTrainingTab:
+		case WindowMatchTab:
+		case WindowHelpTab:
+			layout_showPage(window, (WindowPage)(control - WindowClubTab + WindowPageClub));
+			break;
+		case WindowStatusLabel: openLog(window); break;
+		case WindowIntakeCheckbox: startIntake(window); break;
+		case WindowExperienceCheckbox: startExperience(window); break;
+		case WindowTalksButton: startTalks(window); break;
+		case WindowScheduleButton: startCopy(window); break;
+		case WindowPredictButton: startPrediction(window); break;
+		case WindowSearchButton: startSearch(window); break;
+		case WindowApplyButton: startApply(window); break;
+		default: break;
 	}
 }
 
-static void layOutControls(HWND window) {
-	RECT area;
-	GetClientRect(window, &area);
-	const int scheduleTop = WindowMargin * 2 + WindowButtonHeight;
-	const int searchTop = WindowMargin * 3 + WindowButtonHeight * 2;
-	const int futuresTop = searchTop + WindowButtonHeight + WindowMargin;
-	const int top = futuresTop + WindowFuturesHeight + WindowMargin;
-	const int checkboxLeft = WindowMargin * 2 + WindowButtonWidth;
-	MoveWindow(
-		GetDlgItem(window, WindowScheduleTeamCombo),
-		WindowMargin,
-		scheduleTop + WindowButtonHeight / 8,
-		WindowComboWidth,
-		WindowComboListHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowScheduleButton),
-		WindowMargin * 2 + WindowComboWidth,
-		scheduleTop,
-		WindowScheduleButtonWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowPredictButton),
-		WindowMargin * 3 + WindowComboWidth + WindowScheduleButtonWidth,
-		scheduleTop,
-		WindowPredictButtonWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	const int experienceLeft = checkboxLeft + WindowCheckboxWidth + WindowMargin;
-	const int statusLeft = experienceLeft + WindowCheckboxWidth + WindowMargin;
-	MoveWindow(
-		GetDlgItem(window, WindowTalksButton),
-		WindowMargin,
-		WindowMargin,
-		WindowButtonWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowIntakeCheckbox),
-		checkboxLeft,
-		WindowMargin,
-		WindowCheckboxWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowExperienceCheckbox),
-		experienceLeft,
-		WindowMargin,
-		WindowCheckboxWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowStatusLabel),
-		statusLeft,
-		WindowMargin + WindowButtonHeight / 4,
-		area.right - statusLeft - WindowMargin,
-		WindowButtonHeight,
-		TRUE
-	);
-	int left = WindowMargin;
-	for (int goal = WindowGoalResultCheckbox; goal <= WindowGoalOpponentCheckbox; ++goal) {
-		MoveWindow(
-			GetDlgItem(window, goal), left, searchTop, WindowGoalWidth, WindowButtonHeight, TRUE
+static LRESULT handleNotification(HWND window, const NMHDR *header) {
+	if (header->idFrom != WindowFuturesList) {
+		return 0;
+	}
+	if (header->code == LVN_ITEMCHANGED && (((const NMLISTVIEW *)header)->uChanged & LVIF_STATE)) {
+		nameSelectedShout(window);
+	} else if (header->code == NM_CUSTOMDRAW) {
+		NMLVCUSTOMDRAW *draw = (NMLVCUSTOMDRAW *)header;
+		if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) {
+			return CDRF_NOTIFYITEMDRAW;
+		}
+		if (draw->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && !draw->nmcd.lItemlParam) {
+			draw->clrText = ColourMuted; // the No shout row
+		}
+	}
+	return CDRF_DODEFAULT;
+}
+
+// Opens the DLL's log in the user's program for it, if the status bar shows an error.
+static void openLog(HWND window) {
+	if (!layout_hasStatusError()) {
+		return;
+	}
+	wchar_t path[ProtocolPathLength];
+	char reason[ProtocolResultLength];
+	char line[ProtocolResultLength];
+	if (!embedded_getLogPath(path, ProtocolPathLength, reason, sizeof reason)) {
+		(void)snprintf(line, sizeof line, "error: %.*s", ProtocolResultLength - 8, reason);
+		showStatus(window, line);
+		return;
+	}
+	SHELLEXECUTEINFOW request = {
+		.cbSize = sizeof request,
+		.fMask = SEE_MASK_FLAG_NO_UI, // the status bar says what went wrong
+		.hwnd = window,
+		.lpFile = path,
+		.nShow = SW_SHOWNORMAL,
+	};
+	if (!ShellExecuteExW(&request)) {
+		const DWORD error = GetLastError();
+		(void)snprintf(
+			line,
+			sizeof line,
+			error == ERROR_FILE_NOT_FOUND ? "error: there is no log yet"
+																		: "error: cannot open the log (Windows error %lu)",
+			error
 		);
-		left += WindowGoalWidth + WindowMargin;
+		showStatus(window, line);
 	}
-	MoveWindow(
-		GetDlgItem(window, WindowSearchButton),
-		left,
-		searchTop,
-		WindowSearchButtonWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	left += WindowSearchButtonWidth + WindowMargin;
-	MoveWindow(
-		GetDlgItem(window, WindowApplyButton),
-		left,
-		searchTop,
-		WindowApplyButtonWidth,
-		WindowButtonHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowFuturesList),
-		WindowMargin,
-		futuresTop,
-		area.right - WindowMargin * 2,
-		WindowFuturesHeight,
-		TRUE
-	);
-	MoveWindow(
-		GetDlgItem(window, WindowResultsBox),
-		WindowMargin,
-		top,
-		area.right - WindowMargin * 2,
-		area.bottom - top - WindowMargin,
-		TRUE
-	);
 }
 
 static void startTalks(HWND window) {
 	EnableWindow(GetDlgItem(window, WindowTalksButton), FALSE);
-	SetDlgItemTextW(window, WindowStatusLabel, L"Holding training talks; keep the game idle...");
+	layout_setStatus(window, L"Holding training talks; keep the game idle...");
 	HANDLE thread = CreateThread(NULL, 0, runTalks, window, 0, NULL);
 	if (!thread) {
-		SetDlgItemTextW(window, WindowStatusLabel, L"error: cannot start the talks");
+		layout_setStatus(window, L"error: cannot start the talks");
 		EnableWindow(GetDlgItem(window, WindowTalksButton), TRUE);
 		return;
 	}
@@ -434,31 +293,34 @@ static void startTalks(HWND window) {
 
 // Runs the job off the window's thread, so the window keeps responding, then hands over the text.
 static DWORD WINAPI runTalks(LPVOID parameter) {
-	HWND window = parameter;
 	ByteBuffer out = {0};
-	wchar_t *text =
-		client_holdTrainingTalks(&out) ? window_convertToDisplayText(buffer_getString(&out)) : NULL;
-	buffer_free(&out);
-	finishedText = text;
-	(void)PostMessageW(window, WindowTalksDone, 0, 0);
+	talksTextComplete = client_holdTrainingTalks(&out);
+	talksText = out;
+	(void)PostMessageW(parameter, WindowTalksDone, 0, 0);
 	return 0;
 }
 
-// Shows the result line as the status and the rest (the table) in the box; takes `text`.
-static void showResult(HWND window, wchar_t *text) {
-	if (!text) {
-		SetDlgItemTextW(window, WindowStatusLabel, L"error: out of memory");
-	} else {
-		wchar_t *rest = wcsstr(text, L"\r\n");
-		if (rest) {
-			*rest = 0;
-			rest += 2;
-			rest += wcsncmp(rest, L"\r\n", 2) == 0 ? 2 : 0;
-			SetDlgItemTextW(window, WindowResultsBox, rest);
+// Shows the result line as the status and, if the DLL wrote one, the table after it.
+static void showTalks(HWND window) {
+	char line[TalkLineLength];
+	const char *at = table_readLine(buffer_getString(&talksText), line, sizeof line);
+	showStatus(window, talksTextComplete && at ? line : "error: out of memory");
+	at = talksTextComplete && at ? table_readLine(at, line, sizeof line) : NULL; // the column titles
+	if (at) {
+		HWND list = GetDlgItem(window, WindowTalksList);
+		int row = 0;
+		SendMessageW(list, WM_SETREDRAW, FALSE, 0);
+		while ((at = table_readLine(at, line, sizeof line))) {
+			const char *cells[TableTalkColumns];
+			// The note after the table has a label of its own.
+			if (line[0] != '*' && table_splitTalk(line, cells)) {
+				table_setRow(list, row++, cells, TableTalkColumns, 0);
+			}
 		}
-		SetDlgItemTextW(window, WindowStatusLabel, text);
-		free(text);
+		table_truncate(list, row);
+		SendMessageW(list, WM_SETREDRAW, TRUE, 0);
 	}
+	buffer_free(&talksText);
 	EnableWindow(GetDlgItem(window, WindowTalksButton), TRUE);
 }
 
@@ -466,9 +328,8 @@ static void startIntake(HWND window) {
 	HWND checkbox = GetDlgItem(window, WindowIntakeCheckbox);
 	intakeRequested = IsDlgButtonChecked(window, WindowIntakeCheckbox) == BST_CHECKED;
 	EnableWindow(checkbox, FALSE);
-	SetDlgItemTextW(
+	layout_setStatus(
 		window,
-		WindowStatusLabel,
 		intakeRequested ? L"Turning the perfect youth intake on; keep the game idle..."
 										: L"Turning the perfect youth intake off; keep the game idle..."
 	);
@@ -499,9 +360,8 @@ static void showIntakeResult(HWND window) {
 static void startExperience(HWND window) {
 	experienceRequested = IsDlgButtonChecked(window, WindowExperienceCheckbox) == BST_CHECKED;
 	EnableWindow(GetDlgItem(window, WindowExperienceCheckbox), FALSE);
-	SetDlgItemTextW(
+	layout_setStatus(
 		window,
-		WindowStatusLabel,
 		experienceRequested ? L"Turning the max match experience on; keep the game idle..."
 												: L"Turning the max match experience off..."
 	);
@@ -548,7 +408,7 @@ static void startTeams(HWND window) {
 	if (!thread) {
 		teamsLoading = false;
 		SendMessageW(combo, CB_RESETCONTENT, 0, 0);
-		SetDlgItemTextW(window, WindowStatusLabel, L"error: cannot load the teams");
+		layout_setStatus(window, L"error: cannot load the teams");
 		return;
 	}
 	CloseHandle(thread);
@@ -571,28 +431,20 @@ static void showTeams(HWND window) {
 	const size_t replyLength = strcspn(text, "\r\n");
 	(void)snprintf(line, sizeof line, "%.*s", (int)replyLength, text);
 	showStatus(window, teamsTextComplete ? line : "error: out of memory");
-	for (const char *at = text + replyLength;
-		teamsTextComplete && client_hasSucceeded(line) && *at;) {
-		at += strspn(at, "\r\n");
-		const size_t length = strcspn(at, "\r\n");
-		char team[ScheduleLineLength];
+	const char *at = teamsTextComplete && client_hasSucceeded(line) ? text + replyLength : NULL;
+	while (at && (at = table_readLine(at, line, sizeof line))) {
 		uint32_t index = 0;
 		const char *label = NULL;
 		wchar_t *wide = NULL;
-		if (length && length < sizeof team) {
-			memcpy(team, at, length);
-			team[length] = 0;
-			if (trainingSchedule_parseTeamLine(team, &index, &label) &&
-					(wide = window_convertToDisplayText(label))) {
-				const LRESULT item = SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)wide);
-				SendMessageW(combo, CB_SETITEMDATA, (WPARAM)item, (LPARAM)index);
-				if ((LRESULT)index == teamsSelected) {
-					SendMessageW(combo, CB_SETCURSEL, (WPARAM)item, 0);
-				}
-				free(wide);
+		if (trainingSchedule_parseTeamLine(line, &index, &label) &&
+				(wide = window_convertToDisplayText(label))) {
+			const LRESULT item = SendMessageW(combo, CB_ADDSTRING, 0, (LPARAM)wide);
+			SendMessageW(combo, CB_SETITEMDATA, (WPARAM)item, (LPARAM)index);
+			if ((LRESULT)index == teamsSelected) {
+				SendMessageW(combo, CB_SETCURSEL, (WPARAM)item, 0);
 			}
+			free(wide);
 		}
-		at += length;
 	}
 	if (SendMessageW(combo, CB_GETCURSEL, 0, 0) == CB_ERR) {
 		SendMessageW(combo, CB_SETCURSEL, 0, 0);
@@ -607,14 +459,12 @@ static void startCopy(HWND window) {
 	const LRESULT team =
 		selected == CB_ERR ? WindowNoTeam : SendMessageW(combo, CB_GETITEMDATA, (WPARAM)selected, 0);
 	if (team == WindowNoTeam || team == CB_ERR) {
-		SetDlgItemTextW(window, WindowStatusLabel, L"Pick a team first: open the team list");
+		layout_setStatus(window, L"Pick a team first: open the team list");
 		return;
 	}
 	copyTeam = (uint32_t)team;
 	EnableWindow(GetDlgItem(window, WindowScheduleButton), FALSE);
-	SetDlgItemTextW(
-		window, WindowStatusLabel, L"Copying the week to the rest of the season; keep the game idle..."
-	);
+	layout_setStatus(window, L"Copying the week to the rest of the season; keep the game idle...");
 	HANDLE thread = CreateThread(NULL, 0, runCopy, window, 0, NULL);
 	if (!thread) {
 		(void)snprintf(copyReply, sizeof copyReply, "error: cannot start the copy");
@@ -637,7 +487,7 @@ static void showCopyResult(HWND window) {
 
 static void startPrediction(HWND window) {
 	EnableWindow(GetDlgItem(window, WindowPredictButton), FALSE);
-	SetDlgItemTextW(window, WindowStatusLabel, L"Replaying the match...");
+	layout_setStatus(window, L"Replaying the match...");
 	HANDLE thread = CreateThread(NULL, 0, runPrediction, window, 0, NULL);
 	if (!thread) {
 		(void)snprintf(predictReply, sizeof predictReply, "error: cannot start the prediction");
@@ -653,14 +503,13 @@ static DWORD WINAPI runPrediction(LPVOID parameter) {
 	return 0;
 }
 
-// The line is longer than the status label, so the box shows it too.
+// The ending is too long for the status bar, so the page shows it; an error only goes in the bar.
 static void showPrediction(HWND window) {
-	showStatus(window, predictReply);
-	wchar_t *text = window_convertToDisplayText(predictReply);
-	if (text) {
-		SetDlgItemTextW(window, WindowResultsBox, text);
-		free(text);
-	}
+	const bool succeeded = client_hasSucceeded(predictReply);
+	showStatus(window, succeeded ? "ok: match replayed to its end" : predictReply);
+	wchar_t *text = succeeded ? window_convertToDisplayText(skipOk(predictReply)) : NULL;
+	SetDlgItemTextW(window, WindowPredictionLabel, text ? text : WINDOW_PREDICTION_HINT);
+	free(text);
 	EnableWindow(GetDlgItem(window, WindowPredictButton), TRUE);
 }
 
@@ -668,7 +517,7 @@ static void showPrediction(HWND window) {
 static void startSearch(HWND window) {
 	if (searching) {
 		EnableWindow(GetDlgItem(window, WindowSearchButton), FALSE);
-		SetDlgItemTextW(window, WindowStatusLabel, L"Stopping the search...");
+		layout_setStatus(window, L"Stopping the search...");
 		startPoll(window, true);
 		return;
 	}
@@ -688,11 +537,11 @@ static void startSearch(HWND window) {
 		}
 	}
 	if (!searchGoals) {
-		SetDlgItemTextW(window, WindowStatusLabel, L"Tick at least one goal");
+		layout_setStatus(window, L"Tick at least one goal");
 		return;
 	}
 	EnableWindow(GetDlgItem(window, WindowSearchButton), FALSE);
-	SetDlgItemTextW(window, WindowStatusLabel, L"Starting the search...");
+	layout_setStatus(window, L"Starting the search...");
 	HANDLE thread = CreateThread(NULL, 0, runSearchStart, window, 0, NULL);
 	if (!thread) {
 		(void)snprintf(searchReply, sizeof searchReply, "error: cannot start the search");
@@ -711,7 +560,8 @@ static DWORD WINAPI runSearchStart(LPVOID parameter) {
 static void showSearchStarted(HWND window) {
 	showStatus(window, searchReply);
 	if (client_hasSucceeded(searchReply)) {
-		SendDlgItemMessageW(window, WindowFuturesList, LB_RESETCONTENT, 0, 0);
+		table_truncate(GetDlgItem(window, WindowFuturesList), 0);
+		nameSelectedShout(window);
 		searching = SetTimer(window, WindowSearchTimer, WindowSearchPollMs, NULL) != 0;
 		SetDlgItemTextW(window, WindowSearchButton, searching ? L"Stop search" : L"Search shouts");
 	}
@@ -729,7 +579,7 @@ static void startPoll(HWND window, const bool stop) {
 	HANDLE thread = CreateThread(NULL, 0, runPoll, window, 0, NULL);
 	if (!thread) {
 		polling = false;
-		SetDlgItemTextW(window, WindowStatusLabel, L"error: cannot ask for the search's state");
+		layout_setStatus(window, L"error: cannot ask for the search's state");
 		return;
 	}
 	CloseHandle(thread);
@@ -770,37 +620,49 @@ static void showPoll(HWND window) {
 // Refills the list from its lines, keeping the selected future selected.
 static void showFutures(HWND window, const char *list) {
 	HWND futures = GetDlgItem(window, WindowFuturesList);
-	const LRESULT selected = SendMessageW(futures, LB_GETCURSEL, 0, 0);
-	const LRESULT kept =
-		selected == LB_ERR ? LB_ERR : SendMessageW(futures, LB_GETITEMDATA, (WPARAM)selected, 0);
+	const int selected = table_getSelected(futures);
+	const LPARAM kept = selected < 0 ? 0 : table_getData(futures, selected);
+	const LVITEMW unselected = {.stateMask = LVIS_SELECTED | LVIS_FOCUSED};
+	const LVITEMW reselected = {
+		.stateMask = LVIS_SELECTED | LVIS_FOCUSED,
+		.state = LVIS_SELECTED | LVIS_FOCUSED,
+	};
 	SendMessageW(futures, WM_SETREDRAW, FALSE, 0);
-	SendMessageW(futures, LB_RESETCONTENT, 0, 0);
-	for (const char *at = list; *at;) {
-		at += strspn(at, "\r\n");
-		const size_t length = strcspn(at, "\r\n");
-		char entry[MatchSearchLineLength];
+	SendMessageW(futures, LVM_SETITEMSTATE, (WPARAM)-1, (LPARAM)&unselected);
+	int row = 0;
+	char line[MatchSearchLineLength];
+	for (const char *at = list; (at = table_readLine(at, line, sizeof line));) {
 		uint32_t shout = 0;
 		uint32_t tick = 0;
-		const char *label = NULL;
-		wchar_t *wide = NULL;
-		if (length && length < sizeof entry) {
-			memcpy(entry, at, length);
-			entry[length] = 0;
-			if (matchSearch_parseFuture(entry, &shout, &tick, &label) &&
-					(wide = window_convertToDisplayText(label))) {
-				const LRESULT data = (LRESULT)((shout << WindowFutureShoutShift) | tick);
-				const LRESULT item = SendMessageW(futures, LB_ADDSTRING, 0, (LPARAM)wide);
-				SendMessageW(futures, LB_SETITEMDATA, (WPARAM)item, data);
-				if (data == kept) {
-					SendMessageW(futures, LB_SETCURSEL, (WPARAM)item, 0);
-				}
-				free(wide);
+		const char *text = NULL;
+		const char *cells[TableFutureColumns];
+		if (matchSearch_parseFuture(line, &shout, &tick, &text) &&
+				table_splitFuture(line + (text - line), cells)) {
+			const LPARAM data = (LPARAM)((shout << WindowFutureShoutShift) | tick);
+			table_setRow(futures, row, cells, TableFutureColumns, data);
+			if (selected >= 0 && data == kept) {
+				SendMessageW(futures, LVM_SETITEMSTATE, (WPARAM)row, (LPARAM)&reselected);
 			}
+			++row;
 		}
-		at += length;
 	}
+	table_truncate(futures, row);
 	SendMessageW(futures, WM_SETREDRAW, TRUE, 0);
-	InvalidateRect(futures, NULL, TRUE);
+}
+
+// Names the selected future's shout and time on the apply button.
+static void nameSelectedShout(HWND window) {
+	HWND futures = GetDlgItem(window, WindowFuturesList);
+	const int selected = table_getSelected(futures);
+	wchar_t label[WindowButtonTextLength] = L"Apply shout";
+	if (selected >= 0 && table_getData(futures, selected)) {
+		wchar_t shout[WindowButtonTextLength / 2] = L"";
+		wchar_t time[WindowButtonTextLength / 4] = L"";
+		ListView_GetItemText(futures, selected, 0, shout, WindowButtonTextLength / 2);
+		ListView_GetItemText(futures, selected, 1, time, WindowButtonTextLength / 4);
+		(void)swprintf(label, WindowButtonTextLength, L"Apply %ls at %ls", shout, time);
+	}
+	SetDlgItemTextW(window, WindowApplyButton, label);
 }
 
 static void endSearching(HWND window) {
@@ -816,17 +678,16 @@ static void endSearching(HWND window) {
 // Queues the selected future's shout for its time (stopping any search first).
 static void startApply(HWND window) {
 	HWND futures = GetDlgItem(window, WindowFuturesList);
-	const LRESULT selected = SendMessageW(futures, LB_GETCURSEL, 0, 0);
-	const LRESULT data =
-		selected == LB_ERR ? 0 : SendMessageW(futures, LB_GETITEMDATA, (WPARAM)selected, 0);
+	const int selected = table_getSelected(futures);
+	const LPARAM data = selected < 0 ? 0 : table_getData(futures, selected);
 	applyShout = (uint32_t)((uint64_t)data >> WindowFutureShoutShift);
 	applyTick = (uint32_t)((uint64_t)data & WindowFutureTickMask);
 	if (!applyShout) {
-		SetDlgItemTextW(window, WindowStatusLabel, L"Pick a future with a shout first");
+		layout_setStatus(window, L"Pick a future with a shout first");
 		return;
 	}
 	EnableWindow(GetDlgItem(window, WindowApplyButton), FALSE);
-	SetDlgItemTextW(window, WindowStatusLabel, L"Applying the shout...");
+	layout_setStatus(window, L"Applying the shout...");
 	HANDLE thread = CreateThread(NULL, 0, runApply, window, 0, NULL);
 	if (!thread) {
 		(void)snprintf(applyReply, sizeof applyReply, "error: cannot apply the shout");
@@ -851,7 +712,12 @@ static void showApplied(HWND window) {
 
 // Shows a UTF-8 result line as the status.
 static void showStatus(HWND window, const char *utf8) {
-	wchar_t *text = window_convertToDisplayText(utf8);
-	SetDlgItemTextW(window, WindowStatusLabel, text ? text : L"error: out of memory");
+	wchar_t *text = window_convertToDisplayText(skipOk(utf8));
+	layout_setStatus(window, text ? text : L"error: out of memory");
 	free(text);
+}
+
+// A result line without its "ok: ", which only the trainer needs.
+static const char *skipOk(const char *reply) {
+	return strncmp(reply, "ok: ", 4) == 0 ? reply + 4 : reply;
 }

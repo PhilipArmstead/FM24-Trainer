@@ -16,9 +16,20 @@
 #include <windows.h>
 
 
+static bool getPath(const wchar_t *name, wchar_t *out, size_t size, char *error, size_t errorSize);
 static bool hasSameContents(const wchar_t *path, const void *bytes, size_t size);
 
 bool embedded_getDllPath(wchar_t *out, const size_t size, char *error, const size_t errorSize) {
+	return getPath(TRAINER_DLL_NAME, out, size, error, errorSize);
+}
+
+bool embedded_getLogPath(wchar_t *out, const size_t size, char *error, const size_t errorSize) {
+	return getPath(TRAINER_LOG_FILE, out, size, error, errorSize);
+}
+
+// The path of `name` in the extracted DLL's directory, which it creates.
+static bool
+getPath(const wchar_t *name, wchar_t *out, const size_t size, char *error, const size_t errorSize) {
 	wchar_t *localAppData = NULL;
 	if (FAILED(SHGetKnownFolderPath(&FOLDERID_LocalAppData, 0, NULL, &localAppData))) {
 		CoTaskMemFree(localAppData);
@@ -29,8 +40,8 @@ bool embedded_getDllPath(wchar_t *out, const size_t size, char *error, const siz
 	const bool joined =
 		paths_join(directory, ProtocolPathLength, localAppData, TRAINER_DIRECTORY_NAME);
 	CoTaskMemFree(localAppData);
-	if (!joined || !paths_join(out, size, directory, TRAINER_DLL_NAME)) {
-		(void)snprintf(error, errorSize, "the DLL's path is too long");
+	if (!joined || !paths_join(out, size, directory, name)) {
+		(void)snprintf(error, errorSize, "the path of the DLL's folder is too long");
 		return false;
 	}
 	if (!CreateDirectoryW(directory, NULL) && GetLastError() != ERROR_ALREADY_EXISTS) {

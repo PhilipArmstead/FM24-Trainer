@@ -1,9 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// The trainer's window: the "Hold training talks" button, the youth intake and match experience
-// checkboxes, the training schedule copy (team list and button), the "Predict match ending" button,
-// the shout search (goal checkboxes, search and apply buttons, futures list), a status line and a
-// results box.
+// The trainer's window: what its controls do. trainer/layout.h has how they look.
 #pragma once
 
 #include <stdbool.h>

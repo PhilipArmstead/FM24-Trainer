@@ -30,12 +30,13 @@ PowerShell 7. CLANG64 has no clang-tidy, so `tidy.ps1` uses the first one on
 # Getting started
 
 1. Start FM24, load a save and leave the game idle (not processing).
-2. Run `fm24-trainer.exe` and click **Hold training talks**.
+2. Run `fm24-trainer.exe` and pick a page in the sidebar: **Club**, **Training**
+   or **Match**. **Help** says what each control does.
 
-Every player under contract with your club (U21 and U18 players included) gets
-the training talk the game is predicted to accept, as the quick chat on the
-training screen would hold it. The table shows each player's talk and how they
-replied. Players the game offers no talk to right now are skipped.
+The bar at the bottom of the window shows how the last action went. If it shows
+an error, in red, click it to open the DLL's log.
+
+## Club
 
 Tick **Perfect youth intake** to give every club a human manages a perfect
 youth intake. Other clubs' intakes are unchanged. Each such club gets:
@@ -67,16 +68,26 @@ reset of match experience is undone. A player who leaves those clubs gets 1 for
 both. It lasts until you untick it or the game exits; unticking it leaves the
 values as they are.
 
+## Training
+
+Click **Hold training talks** to talk to your players. Every player under
+contract with your club (U21 and U18 players included) gets the training talk
+the game is predicted to accept, as the quick chat on the training screen would
+hold it. The table shows each player's talk and how they replied. Players the
+game offers no talk to right now are skipped.
+
 To give a team the same training week for the rest of the season, pick it in
 the team list (opening the list loads every team with players at a club a human
-manages, e.g. "Aston Villa", "Aston Villa U21") and click **Copy week to rest of
+manages, e.g. "Aston Villa", "Aston Villa U21") and click **Copy to rest of
 season**. The team's schedule for the week of today is copied onto every later
 week that starts before its season ends, replacing their schedules. As with the
 training calendar's paste, the week's match sessions are left out and the game
 fits each week's sessions around its own fixtures. If the game holds no
 schedule for this week yet, open the team's training calendar first.
 
-Click **Predict match ending** while watching a match to see how it ends if
+## Match
+
+Click **Predict ending** while watching a match to see how it ends if
 nothing else changes: the score, yellow and red cards, and players injured off
 for each side. The game keeps a match as its kick-off plus every change made
 since (shouts, substitutions, team talks, yours and the AI's) and replays it
@@ -98,11 +109,11 @@ result first, under a "No shout" row with the ending as things stand:
 - **Opposition injury**: at least one opposition player goes off injured after
   the shout.
 
-Pick a future and click **Apply shout** while the match is still paused: the
-trainer gives that shout at that exact time once you resume. Applying another
-before then replaces it. A change made after the search started (yours or the
-AI's) makes the list stale; search again. Turn off your assistant's in-match
-changes while you use it.
+Pick a future and click **Apply** (the button names the shout and its time)
+while the match is still paused: the trainer gives that shout at that exact time
+once you resume. Applying another before then replaces it. A change made after
+the search started (yours or the AI's) makes the list stale; search again. Turn
+off your assistant's in-match changes while you use it.
 
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding

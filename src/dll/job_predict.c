@@ -8,12 +8,14 @@
 #include "dll/match_pause.h"
 #include "dll/match_record.h"
 #include "enums/match.h"
+#include "enums/protocol.h"
 
 
 void job_predictMatch(const Job *job) {
 	(void)job;
-	if (!matchRecord_enable()) {
-		job_writeResult("error: cannot install the match recorder; see the log");
+	char line[ProtocolResultLength];
+	if (!matchRecord_enable(line, sizeof line)) {
+		job_writeResult("error: %s", line);
 		return;
 	}
 	game_initThread();
@@ -38,7 +40,6 @@ void job_predictMatch(const Job *job) {
 	match_run(match, MatchNoTick);
 	match_read(match, &prediction);
 	match_delete(match);
-	char line[MatchPredictLineLength];
 	matchPrediction_formatResult(&prediction, line, sizeof line);
 	job_writeResult("%s", line);
 }

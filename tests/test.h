@@ -32,3 +32,5 @@ void pollTest_register(void);
 void embeddedTest_register(void);
 void clientTest_register(void);
 void windowTest_register(void);
+void tableTest_register(void);
+void layoutTest_register(void);

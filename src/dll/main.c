@@ -102,7 +102,8 @@ static DWORD WINAPI runWorker(LPVOID parameter) {
 	}
 	// The recorder only sees changes applied after it is in, so it goes in as soon as possible; if it
 	// can't, predict_match tries again.
-	(void)matchRecord_enable();
+	char error[ProtocolResultLength];
+	(void)matchRecord_enable(error, sizeof error);
 	// One instance: trainers queue for it. FILE_FLAG_FIRST_PIPE_INSTANCE keeps a second copy of
 	// this version (loaded from another folder) from serving the same pipe.
 	HANDLE pipe = CreateNamedPipeW(

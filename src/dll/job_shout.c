@@ -9,11 +9,11 @@
 
 void job_injectShout(const Job *job) {
 	// The recorder's hook stamps the shout's tick; without it the shout would apply at once.
-	if (!matchRecord_enable()) {
-		job_writeResult("error: cannot install the match recorder; see the log");
+	char line[ProtocolResultLength];
+	if (!matchRecord_enable(line, sizeof line)) {
+		job_writeResult("error: %s", line);
 		return;
 	}
-	char line[ProtocolResultLength];
 	(void)matchShout_queue(job->shout, job->tick, line, sizeof line);
 	job_writeResult("%s", line);
 }
