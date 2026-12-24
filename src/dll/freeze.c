@@ -19,6 +19,7 @@
 static SRWLOCK freezeLock = SRWLOCK_INIT;
 
 static FreezeResult runFrozen(FreezeWorkFn work, void *context);
+static FreezeResult runPaused(FreezeWork *request, DWORD workerId);
 static bool pauseAll(FreezePaused *paused, DWORD worker);
 static bool pauseAtSafePoint(HANDLE thread);
 static void resumeAll(FreezePaused *paused);
@@ -48,30 +49,53 @@ bool freeze_isBusy(void) {
 }
 
 static FreezeResult runFrozen(const FreezeWorkFn work, void *context) {
-	FreezeWork request = {work, context};
-	// The worker starts suspended so it can be left running while everything else is paused.
+	FreezeWork request = {
+		.work = work,
+		.context = context,
+		.start = CreateEventW(NULL, FALSE, FALSE, NULL),
+		.answered = CreateEventW(NULL, FALSE, FALSE, NULL),
+	};
 	DWORD workerId = 0;
-	HANDLE worker = CreateThread(NULL, 0, runWork, &request, CREATE_SUSPENDED, &workerId);
-	if (!worker) {
+	HANDLE worker = request.start && request.answered
+										? CreateThread(NULL, 0, runWork, &request, 0, &workerId)
+										: NULL;
+	FreezeResult result = FreezeNotPaused;
+	if (worker) {
+		// Starting and ending a thread takes the loader lock, which a paused thread may hold: the
+		// worker must be up before the pause, and end after it.
+		WaitForSingleObject(request.answered, INFINITE);
+		result = runPaused(&request, workerId);
+		WaitForSingleObject(worker, INFINITE);
+		CloseHandle(worker);
+	} else {
 		log_message("freeze: cannot create the worker (Windows error %lu)", GetLastError());
-		return FreezeNotPaused;
 	}
+	if (request.start) {
+		CloseHandle(request.start);
+	}
+	if (request.answered) {
+		CloseHandle(request.answered);
+	}
+	return result;
+}
+
+// Has the worker, which is up, do the work with the other threads paused, or nothing if they can't
+// be; either way it then ends.
+static FreezeResult runPaused(FreezeWork *request, const DWORD workerId) {
 	FreezePaused paused = {0};
 	if (!pauseAll(&paused, workerId)) {
 		resumeAll(&paused);
-		TerminateThread(worker, 0); // never started: safe to discard
-		CloseHandle(worker);
+		request->work = NULL;
+		SetEvent(request->start);
 		return FreezeNotPaused;
 	}
-	ResumeThread(worker);
 	FreezeResult result = FreezeOk;
-	if (WaitForSingleObject(worker, FreezeWatchdogMs) != WAIT_OBJECT_0) {
+	SetEvent(request->start);
+	if (WaitForSingleObject(request->answered, FreezeWatchdogMs) != WAIT_OBJECT_0) {
 		log_message("freeze: the work outlasted %d ms; resuming the game's threads", FreezeWatchdogMs);
 		result = FreezeTimedOut;
 	}
 	resumeAll(&paused);
-	WaitForSingleObject(worker, INFINITE);
-	CloseHandle(worker);
 	return result;
 }
 
@@ -124,11 +148,11 @@ static bool pauseAll(FreezePaused *paused, const DWORD worker) {
 }
 
 // Suspends `thread` once it sits right after a syscall instruction, i.e. blocked in the kernel
-// rather than part-way through game or heap code.
+// rather than part-way through game or heap code. False if it never does.
 static bool pauseAtSafePoint(HANDLE thread) {
 	for (int attempt = 0; attempt < FreezePauseAttempts; ++attempt) {
 		if (SuspendThread(thread) == (DWORD)-1) {
-			return false;
+			return GetLastError() == ERROR_ACCESS_DENIED; // the thread is ending, so has no code to run
 		}
 		CONTEXT context = {.ContextFlags = CONTEXT_CONTROL};
 		if (GetThreadContext(thread, &context)) {
@@ -157,6 +181,11 @@ static void resumeAll(FreezePaused *paused) {
 
 static DWORD WINAPI runWork(LPVOID parameter) {
 	const FreezeWork *request = parameter;
-	request->work(request->context);
+	SetEvent(request->answered);
+	WaitForSingleObject(request->start, INFINITE);
+	if (request->work) {
+		request->work(request->context);
+		SetEvent(request->answered);
+	}
 	return 0;
 }

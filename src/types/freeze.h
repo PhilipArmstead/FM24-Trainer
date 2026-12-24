@@ -17,6 +17,8 @@ typedef struct FreezePaused {
 } FreezePaused;
 
 typedef struct FreezeWork {
-	FreezeWorkFn work;
+	FreezeWorkFn work; // NULL if there is none to do after all
 	void *context;
+	HANDLE start;    // set once the other threads are paused
+	HANDLE answered; // set when the worker is up, and again when the work is done
 } FreezeWork;
