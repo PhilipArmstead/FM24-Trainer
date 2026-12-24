@@ -51,6 +51,8 @@ static const wchar_t helpText[] =
 	L"Better result: a better goal difference than with no shout.\r\n"
 	L"No injuries, No cards: none for your side after the shout.\r\n"
 	L"Opposition injury: at least one opposition player goes off injured after it.\r\n"
+	L"Pick a row to see that match's statistics, goals, assists, cards and injuries beside the "
+	L"list.\r\n"
 	L"Pick a future and click Apply (the match still paused): the trainer gives that shout at that "
 	L"exact time. A change made after the search started (yours or the AI's) makes the list stale.";
 
@@ -306,7 +308,15 @@ static const WindowControlSpec controls[] = {
 		TABLE_STYLE,
 		WindowFontText,
 		WindowLookFramed,
-		{0, 206, 0, -50}},
+		{0, 206, -416, -50}},
+	{WindowDetailsList,
+		WindowPageMatch,
+		WC_LISTVIEWW,
+		L"Selected future",
+		TABLE_STYLE,
+		WindowFontText,
+		WindowLookFramed,
+		{-400, 206, 400, 0}},
 	{WindowApplyButton,
 		WindowPageMatch,
 		L"BUTTON",
@@ -314,7 +324,7 @@ static const WindowControlSpec controls[] = {
 		BUTTON_STYLE,
 		WindowFontStrong,
 		WindowLookPrimary,
-		{-260, -34, 260, 34}},
+		{-676, -34, 260, 34}},
 
 	{WindowLabel,
 		WindowPageHelp,
@@ -362,9 +372,15 @@ static const WindowColumn futureColumns[TableFutureColumns] = {
 	{L"Shout", 22},
 	{L"Time", 12},
 	{L"Score", 12},
-	{L"Yellow cards", 14},
-	{L"Red cards", 12},
+	{L"Yellows", 14},
+	{L"Reds", 12},
 	{L"Injured off", 0},
+};
+
+static const WindowColumn detailColumns[TableDetailColumns] = {
+	{L"Home", 34},
+	{L"", 32},
+	{L"Away", 0},
 };
 
 // Kept for the process's life, as are the controls (in the order of `controls`).
@@ -374,8 +390,11 @@ static WindowPage currentPage = WindowPageClub;
 static bool statusFailed;
 
 static const WindowColumn *getColumns(const int id, int *count) {
-	*count = id == WindowTalksList ? TableTalkColumns : TableFutureColumns;
-	return id == WindowTalksList ? talkColumns : futureColumns;
+	switch (id) {
+		case WindowTalksList: *count = TableTalkColumns; return talkColumns;
+		case WindowDetailsList: *count = TableDetailColumns; return detailColumns;
+		default: *count = TableFutureColumns; return futureColumns;
+	}
 }
 
 static void setUpTable(HWND list, const int id) {
@@ -391,12 +410,20 @@ static void setUpTable(HWND list, const int id) {
 		list,
 		LVM_SETIMAGELIST,
 		LVSIL_SMALL,
-		(LPARAM)ImageList_Create(1, WindowRowHeight, ILC_COLOR32, 0, 1)
+		(LPARAM)ImageList_Create(
+			1, id == WindowDetailsList ? WindowDetailRowHeight : WindowRowHeight, ILC_COLOR32, 0, 1
+		)
 	);
 	int count = 0;
 	const WindowColumn *columns = getColumns(id, &count);
 	for (int i = 0; i < count; ++i) {
-		const LVCOLUMNW column = {.mask = LVCF_TEXT, .pszText = (wchar_t *)columns[i].title};
+		// The details face each other across the middle, as on the game's match screen.
+		const int alignment = id != WindowDetailsList ? LVCFMT_LEFT
+													: i == 1                ? LVCFMT_CENTER
+													: i == 2                ? LVCFMT_RIGHT
+																									: LVCFMT_LEFT;
+		const LVCOLUMNW column = {
+			.mask = LVCF_TEXT | LVCF_FMT, .fmt = alignment, .pszText = (wchar_t *)columns[i].title};
 		SendMessageW(list, LVM_INSERTCOLUMNW, (WPARAM)i, (LPARAM)&column);
 	}
 }
@@ -446,6 +473,7 @@ void layout_createControls(HWND window) {
 	}
 	setUpTable(GetDlgItem(window, WindowTalksList), WindowTalksList);
 	setUpTable(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
+	setUpTable(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
 	SendDlgItemMessageW(
 		window,
 		WindowHelpBox,
@@ -497,6 +525,7 @@ void layout_placeControls(HWND window) {
 	}
 	placeColumns(GetDlgItem(window, WindowTalksList), WindowTalksList);
 	placeColumns(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
+	placeColumns(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
 	InvalidateRect(window, NULL, TRUE);
 }
 

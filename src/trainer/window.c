@@ -55,6 +55,9 @@ static bool pollStops;     // the poll in flight stops the search first
 static bool stopRequested; // stop once the poll in flight is back
 static ByteBuffer pollText;
 static bool pollTextComplete;
+static ByteBuffer futuresText;           // the last list, whose details showDetails shows
+static bool refilling;                   // the futures list is being refilled
+static LPARAM detailed = WindowNoFuture; // the item data of the future whose details are shown
 static uint32_t applyShout;
 static uint32_t applyTick;
 static char applyReply[ProtocolResultLength];
@@ -88,6 +91,7 @@ static void startPoll(HWND window, bool stop);
 static DWORD WINAPI runPoll(LPVOID parameter);
 static void showPoll(HWND window);
 static void showFutures(HWND window, const char *list);
+static void showDetails(HWND window);
 static void nameSelectedShout(HWND window);
 static void endSearching(HWND window);
 static void startApply(HWND window);
@@ -234,6 +238,9 @@ static LRESULT handleNotification(HWND window, const NMHDR *header) {
 	}
 	if (header->code == LVN_ITEMCHANGED && (((const NMLISTVIEW *)header)->uChanged & LVIF_STATE)) {
 		nameSelectedShout(window);
+		if (!refilling) {
+			showDetails(window);
+		}
 	} else if (header->code == NM_CUSTOMDRAW) {
 		NMLVCUSTOMDRAW *draw = (NMLVCUSTOMDRAW *)header;
 		if (draw->nmcd.dwDrawStage == CDDS_PREPAINT) {
@@ -562,6 +569,7 @@ static void showSearchStarted(HWND window) {
 	if (client_hasSucceeded(searchReply)) {
 		table_truncate(GetDlgItem(window, WindowFuturesList), 0);
 		nameSelectedShout(window);
+		showDetails(window);
 		searching = SetTimer(window, WindowSearchTimer, WindowSearchPollMs, NULL) != 0;
 		SetDlgItemTextW(window, WindowSearchButton, searching ? L"Stop search" : L"Search shouts");
 	}
@@ -606,7 +614,10 @@ static void showPoll(HWND window) {
 	(void)snprintf(line, sizeof line, "%.*s", (int)replyLength, text);
 	showStatus(window, pollTextComplete ? line : "error: out of memory");
 	if (pollTextComplete && client_hasSucceeded(line)) {
-		showFutures(window, text + replyLength);
+		buffer_free(&futuresText);
+		futuresText = pollText;
+		pollText = (ByteBuffer){0};
+		showFutures(window, buffer_getString(&futuresText) + replyLength);
 	}
 	buffer_free(&pollText);
 	if (strncmp(line, "ok: searching", strlen("ok: searching")) != 0) {
@@ -627,6 +638,7 @@ static void showFutures(HWND window, const char *list) {
 		.stateMask = LVIS_SELECTED | LVIS_FOCUSED,
 		.state = LVIS_SELECTED | LVIS_FOCUSED,
 	};
+	refilling = true;
 	SendMessageW(futures, WM_SETREDRAW, FALSE, 0);
 	SendMessageW(futures, LVM_SETITEMSTATE, (WPARAM)-1, (LPARAM)&unselected);
 	int row = 0;
@@ -648,6 +660,36 @@ static void showFutures(HWND window, const char *list) {
 	}
 	table_truncate(futures, row);
 	SendMessageW(futures, WM_SETREDRAW, TRUE, 0);
+	refilling = false;
+	showDetails(window);
+}
+
+// Shows the selected future's statistics and events, or nothing if none is selected. A future's
+// don't change while its search lasts, so they stay as they are (and scrolled) between polls.
+static void showDetails(HWND window) {
+	HWND futures = GetDlgItem(window, WindowFuturesList);
+	const int selected = table_getSelected(futures);
+	const LPARAM data = selected < 0 ? WindowNoFuture : table_getData(futures, selected);
+	if (data == detailed) {
+		return;
+	}
+	detailed = data;
+	HWND details = GetDlgItem(window, WindowDetailsList);
+	const char *at = data == WindowNoFuture ? NULL
+																					: table_findDetails(
+																							buffer_getString(&futuresText),
+																							(uint32_t)((uint64_t)data >> WindowFutureShoutShift),
+																							(uint32_t)((uint64_t)data & WindowFutureTickMask)
+																						);
+	SendMessageW(details, WM_SETREDRAW, FALSE, 0);
+	int row = 0;
+	char line[MatchSearchLineLength];
+	const char *cells[TableDetailColumns];
+	while (at && (at = table_readLine(at, line, sizeof line)) && table_splitDetail(line, cells)) {
+		table_setRow(details, row++, cells, TableDetailColumns, 0);
+	}
+	table_truncate(details, row);
+	SendMessageW(details, WM_SETREDRAW, TRUE, 0);
 }
 
 // Names the selected future's shout and time on the apply button.

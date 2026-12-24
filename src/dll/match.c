@@ -18,6 +18,9 @@ static SRWLOCK copyLock = SRWLOCK_INIT;
 
 static void setInput(uint8_t *buffer, uint8_t *bytes, size_t size);
 static void readSide(const uint8_t *team, MatchSide *side);
+static void readSideStats(const uint8_t *team, MatchSideStats *out);
+static int countPlayers(const uint8_t *team);
+static bool isNotable(unsigned type);
 static const uint8_t *readPointer(const uint8_t *base, ptrdiff_t offset);
 
 uint8_t *match_load(ByteBuffer *bytes) {
@@ -69,6 +72,42 @@ void match_read(const uint8_t *match, MatchPrediction *out) {
 	uint32_t flags = 0;
 	memcpy(&flags, match + MatchFlags, sizeof flags);
 	out->finished = (flags & MatchFinishedFlag) != 0;
+}
+
+void match_readDetails(const uint8_t *match, MatchDetails *out) {
+	readSideStats(readPointer(match, MatchTeamHome), &out->sides[0]);
+	readSideStats(readPointer(match, MatchTeamAway), &out->sides[1]);
+	out->incidentCount = 0;
+	const uint8_t *result = readPointer(match, MatchResult);
+	const uint8_t *start = readPointer(result, ResultIncidents);
+	const uint8_t *end = readPointer(result, ResultIncidents + (ptrdiff_t)sizeof start);
+	for (; start < end && out->incidentCount < MatchMaxIncidents; start += sizeof start) {
+		const uint8_t *incident = readPointer(start, 0);
+		if (isNotable(incident[IncidentType]) && incident[IncidentSide] < 2 &&
+				incident[IncidentPlayer] < MatchMaxPlayers) {
+			out->incidents[out->incidentCount++] = (MatchIncident){
+				.type = incident[IncidentType],
+				.side = incident[IncidentSide],
+				.player = incident[IncidentPlayer],
+				.minute = incident[IncidentMinute],
+				.added = incident[IncidentAdded],
+			};
+		}
+	}
+}
+
+void match_readPlayerIds(const uint8_t *match, uint32_t ids[2][MatchMaxPlayers]) {
+	memset(ids, 0, 2 * sizeof *ids);
+	for (int side = 0; side < 2; ++side) {
+		const uint8_t *team = readPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side);
+		const int count = countPlayers(team);
+		for (int i = 0; i < count; ++i) {
+			const uint8_t *player = readPointer(team, TeamPlayers + 8 * (ptrdiff_t)i);
+			if (player && player[PlayerSquadIndex] < MatchMaxPlayers) {
+				memcpy(&ids[side][player[PlayerSquadIndex]], player + PlayerUniqueId, sizeof **ids);
+			}
+		}
+	}
 }
 
 // The scalar deleting destructor (vtable slot 0), as the game's session uses.
@@ -130,9 +169,8 @@ static void readSide(const uint8_t *team, MatchSide *side) {
 	uint32_t flags = 0;
 	memcpy(&flags, readPointer(team, TeamManager) + ManagerFlags, sizeof flags);
 	side->human = (flags & ManagerHumanInControl) != 0;
-	// The game reads the count as signed: a "negative" one means no players.
-	const int count = team[TeamPlayerCount] <= INT8_MAX ? team[TeamPlayerCount] : 0;
-	for (int i = 0; i < count && i < MatchMaxPlayers; ++i) {
+	const int count = countPlayers(team);
+	for (int i = 0; i < count; ++i) {
 		const uint8_t *player = readPointer(team, TeamPlayers + 8 * (ptrdiff_t)i);
 		const uint8_t *stats = player ? readPointer(player, PlayerStats) : NULL;
 		int32_t person = -1;
@@ -145,6 +183,51 @@ static void readSide(const uint8_t *team, MatchSide *side) {
 		side->yellowCards += stats[StatsYellowCards];
 		side->redCards += stats[StatsRedCards];
 		side->injuredOff += stats[StatsInjuredOffMinute] != 0;
+	}
+}
+
+static void readSideStats(const uint8_t *team, MatchSideStats *out) {
+	*out = (MatchSideStats){0};
+	const int count = countPlayers(team);
+	for (int i = 0; i < count; ++i) {
+		const uint8_t *player = readPointer(team, TeamPlayers + 8 * (ptrdiff_t)i);
+		const uint8_t *stats = player ? readPointer(player, PlayerStats) : NULL;
+		if (!stats) {
+			continue;
+		}
+		float expectedGoals = 0;
+		memcpy(&expectedGoals, stats + StatsExpectedGoals, sizeof expectedGoals);
+		out->expectedGoals += expectedGoals;
+		out->shots += stats[StatsShots];
+		out->shotsOnTarget += stats[StatsShotsOnTarget];
+		out->corners += stats[StatsCorners];
+		out->fouls += stats[StatsFouls];
+		out->passesAttempted += stats[StatsPassesAttempted];
+		out->passesCompleted += stats[StatsPassesCompleted];
+	}
+}
+
+static int countPlayers(const uint8_t *team) {
+	const int count = team[TeamPlayerCount];
+	if (count > INT8_MAX) {
+		return 0; // the game reads the count as signed: a "negative" one means no players
+	}
+	return count < MatchMaxPlayers ? count : MatchMaxPlayers;
+}
+
+static bool isNotable(const unsigned type) {
+	switch (type) {
+		case IncidentGoal:
+		case IncidentOwnGoal:
+		case IncidentPenaltyGoal:
+		case IncidentMissedPenalty:
+		case IncidentRedCard:
+		case IncidentInjury:
+		case IncidentSecondYellow:
+		case IncidentAssist:
+		case IncidentWonAssist:
+		case IncidentYellowCard: return true;
+		default: return false;
 	}
 }
 

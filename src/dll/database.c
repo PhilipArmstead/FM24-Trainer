@@ -48,6 +48,13 @@ void database_freePeople(PeopleIndex *index) {
 	*index = (PeopleIndex){0};
 }
 
+uint8_t *database_findPerson(const PeopleIndex *index, const uint32_t uniqueId) {
+	const Person key = {uniqueId, NULL};
+	const Person *found =
+		index->count ? bsearch(&key, index->people, index->count, sizeof(Person), comparePeople) : NULL;
+	return found ? found->address : NULL;
+}
+
 uint8_t *database_findHumanManager(uint8_t **team) {
 	const uint8_t *person = findHumanPerson(team);
 	return person ? findCompleteObject(person, NULL, 0) : NULL;
@@ -127,6 +134,24 @@ bool database_getPersonName(const uint8_t *person, char *out, const size_t size)
 									readPersonString(person, PersonSurname, surname, sizeof surname);
 	const int written = snprintf(out, size, "%s %s", forename, surname);
 	return ok && written > 0 && (size_t)written < size;
+}
+
+bool database_getShortName(const uint8_t *person, char *out, const size_t size) {
+	char forename[DatabaseNameLength + 1] = "";
+	char surname[DatabaseNameLength + 1] = "";
+	if (readPersonString(person, PersonCommonName, out, size)) {
+		return true;
+	}
+	if (!readPersonString(person, PersonForename, forename, sizeof forename) ||
+			!readPersonString(person, PersonSurname, surname, sizeof surname)) {
+		return false;
+	}
+	size_t initial = 1;
+	while ((forename[initial] & 0xC0) == 0x80) { // the rest of a UTF-8 character
+		++initial;
+	}
+	const int written = snprintf(out, size, "%.*s. %s", (int)initial, forename, surname);
+	return written > 0 && (size_t)written < size;
 }
 
 // The first human manager (db::HUMAN_NON_PLAYER) with a team: his person, and the team in `team`.

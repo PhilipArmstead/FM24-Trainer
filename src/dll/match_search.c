@@ -4,7 +4,9 @@
 #include "dll/match_search.h"
 
 #include "common/buffer.h"
+#include "common/match_details.h"
 #include "common/match_search.h"
+#include "dll/database.h"
 #include "dll/freeze.h"
 #include "dll/game.h"
 #include "dll/log.h"
@@ -38,14 +40,16 @@ static int side;
 static uint64_t generation;
 static uint32_t standsAt; // where the live match stands, at most firstTick
 static uint32_t firstTick;
-static uint8_t *paused; // the match at firstTick (not yet played), the thread's to delete
+static MatchNames names; // the squads'
+static uint8_t *paused;  // the match at firstTick (not yet played), the thread's to delete
 
 // Written by the search thread, read by polls: under `lock`.
 static SRWLOCK lock = SRWLOCK_INIT;
 static SearchState state;
 static MatchPrediction atFirst;  // the match at firstTick
 static MatchPrediction baseline; // the no-shout ending
-static bool firstHalf;           // futures end at half-time; the search thread's to set
+static MatchDetails baselineDetails;
+static bool firstHalf; // futures end at half-time; the search thread's to set
 static size_t tickCount;
 static uint32_t ticks[MatchSearchMaxTicks];
 static MatchFuture found[(size_t)MatchSearchMaxTicks * (size_t)ShoutCount];
@@ -55,6 +59,7 @@ static HANDLE thread;
 static volatile long cancelled;
 static volatile long tried;
 
+static void loadNames(const uint8_t *match);
 static DWORD WINAPI runSearch(LPVOID parameter);
 static void tryTick(void *context, size_t index);
 static bool
@@ -62,7 +67,7 @@ tryShout(const uint8_t *atTick, const MatchPrediction *before, uint32_t code, ui
 static void playOut(uint8_t *match);
 static void setState(SearchState next);
 static void endThread(void);
-static void appendLine(ByteBuffer *list, const char *line);
+static void appendFuture(ByteBuffer *list, const MatchFuture *future, bool meetsGoals);
 static void formatTime(uint32_t tick, char *out, size_t size);
 
 bool matchSearch_start(const uint32_t wanted, char *out, const size_t size) {
@@ -111,6 +116,7 @@ bool matchSearch_start(const uint32_t wanted, char *out, const size_t size) {
 	const uint32_t earliest = runUntil + ShoutLeadTicks;
 	standsAt = runUntil > latest ? runUntil : latest + 1;
 	firstTick = earliest > latest ? earliest : latest + 1;
+	loadNames(match);
 	paused = match;
 	cancelled = 0;
 	tried = 0;
@@ -145,18 +151,13 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 		state = SearchStale;
 	}
 	qsort(found, foundCount, sizeof *found, matchSearch_compareFutures);
-	char line[MatchSearchLineLength];
 	if (state != SearchIdle && state != SearchPreparing && state != SearchTooLate &&
 			state != SearchFailed) {
-		const MatchFuture none = {.ending = baseline};
-		matchSearch_formatFuture(
-			&none, matchSearch_meetsGoals(goals, side, &atFirst, &baseline, &baseline), line, sizeof line
-		);
-		appendLine(list, line);
+		const MatchFuture none = {.ending = baseline, .details = baselineDetails};
+		appendFuture(list, &none, matchSearch_meetsGoals(goals, side, &atFirst, &baseline, &baseline));
 	}
 	for (size_t i = 0; i < foundCount && i < MatchSearchMaxShown; ++i) {
-		matchSearch_formatFuture(&found[i], true, line, sizeof line);
-		appendLine(list, line);
+		appendFuture(list, &found[i], true);
 	}
 	char from[MatchSearchTimeLength];
 	formatTime(firstTick, from, sizeof from);
@@ -222,6 +223,33 @@ void matchSearch_stop(char *out, const size_t size) {
 	(void)snprintf(out, size, "ok: stopped");
 }
 
+// Reading everyone in the database is slow, so the names are kept while the squads are the same.
+static void loadNames(const uint8_t *match) {
+	static uint32_t loaded[2][MatchMaxPlayers];
+	uint32_t ids[2][MatchMaxPlayers];
+	match_readPlayerIds(match, ids);
+	if (memcmp(ids, loaded, sizeof ids) == 0) {
+		return;
+	}
+	memset(&names, 0, sizeof names);
+	PeopleIndex people = {0};
+	if (!database_loadPeople(&people)) {
+		log_message("search: cannot read the players' names");
+		return;
+	}
+	for (int team = 0; team < 2; ++team) {
+		for (int i = 0; i < MatchMaxPlayers; ++i) {
+			const uint8_t *person = ids[team][i] ? database_findPerson(&people, ids[team][i]) : NULL;
+			char *name = names.names[team][i];
+			if (person && !database_getShortName(person, name, sizeof names.names[team][i])) {
+				name[0] = 0;
+			}
+		}
+	}
+	database_freePeople(&people);
+	memcpy(loaded, ids, sizeof loaded);
+}
+
 static DWORD WINAPI runSearch(LPVOID parameter) {
 	(void)parameter;
 	game_initThread();
@@ -233,6 +261,7 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	match_read(paused, &first);
 	uint8_t *rest = match_copy(paused);
 	MatchPrediction ending = {0};
+	MatchDetails endingDetails = {0};
 	uint32_t last = 0;
 	AcquireSRWLockExclusive(&lock);
 	firstHalf = toHalfTime;
@@ -240,6 +269,7 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	if (rest) {
 		playOut(rest);
 		match_read(rest, &ending);
+		match_readDetails(rest, &endingDetails);
 		// The whistle's own tick has the team talk, so it is too late for a shout.
 		last = match_getClock(rest) - toHalfTime;
 		match_delete(rest);
@@ -248,6 +278,7 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	AcquireSRWLockExclusive(&lock);
 	atFirst = first;
 	baseline = ending;
+	baselineDetails = endingDetails;
 	tickCount = rest ? matchSearch_orderTicks(firstTick, last, ticks, MatchSearchMaxTicks) : 0;
 	if (state == SearchPreparing) {
 		state = !rest ? SearchFailed : toHalfTime && !tickCount ? SearchTooLate : SearchRunning;
@@ -311,9 +342,11 @@ static bool tryShout(
 	uint8_t *copy = match_copy(atTick);
 	const bool ok = copy && matchShout_add(copy, side, code, tick);
 	MatchPrediction ending = {0};
+	MatchDetails details = {0};
 	if (ok) {
 		playOut(copy);
 		match_read(copy, &ending);
+		match_readDetails(copy, &details);
 	}
 	if (copy) {
 		match_delete(copy);
@@ -330,6 +363,7 @@ static bool tryShout(
 			.tick = tick,
 			.goalDifference = matchSearch_getGoalDifference(&ending, side),
 			.ending = ending,
+			.details = details,
 		};
 	}
 	ReleaseSRWLockExclusive(&lock);
@@ -360,8 +394,12 @@ static void endThread(void) {
 	}
 }
 
-static void appendLine(ByteBuffer *list, const char *line) {
-	if (!buffer_append(list, line, strlen(line)) || !buffer_append(list, "\n", 1)) {
+// Under `lock`.
+static void appendFuture(ByteBuffer *list, const MatchFuture *future, const bool meetsGoals) {
+	char line[MatchSearchLineLength];
+	matchSearch_formatFuture(future, meetsGoals, line, sizeof line);
+	if (!buffer_append(list, line, strlen(line)) || !buffer_append(list, "\n", 1) ||
+			!matchDetails_append(&future->details, &future->ending, firstHalf, &names, list)) {
 		log_message("search: out of memory listing the futures");
 	}
 }

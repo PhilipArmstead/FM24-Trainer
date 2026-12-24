@@ -12,7 +12,9 @@ enum MatchRecord {
 	MatchRecordMagic1 = 0x08,
 	MatchRecordMarkOffset = 6,
 	MatchRecordMark = '!',
-	MatchMaxPlayers = 40, // a matchday squad is far smaller
+	MatchMaxPlayers = 40,   // a matchday squad is far smaller
+	MatchMaxIncidents = 64, // notable events kept of a future; a match has about 20
+	MatchNameLength = 48,
 	MatchTicksPerMinute = 240,
 	MatchNoTick = -1,
 	MatchPredictLineLength = 256,
@@ -32,6 +34,20 @@ enum MatchShout {
 	// A queued shout's clock (ShoutClock) is ShoutTickMarker minus the tick it is for until the
 	// recorder's hook stamps it; no real clock is negative.
 	ShoutTickMarker = -1000000,
+};
+
+// A notable event's type, as the game's match panel shows them (MATCH_NOTABLE_EVENTS_PANEL).
+enum MatchIncidentType {
+	IncidentGoal = 1,
+	IncidentOwnGoal = 2,
+	IncidentPenaltyGoal = 3,
+	IncidentMissedPenalty = 4,
+	IncidentRedCard = 5,
+	IncidentInjury = 6,
+	IncidentSecondYellow = 14,
+	IncidentAssist = 36,
+	IncidentWonAssist = 37, // an assist too, by another route
+	IncidentYellowCard = 38,
 };
 
 // What a shout search must achieve (bits of the search_start job's "goals=").

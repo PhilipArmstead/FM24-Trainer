@@ -115,6 +115,11 @@ score, cards and injuries: your team talk changes everything after it. If no
 time is left before half-time, the trainer says so; search again in the second
 half.
 
+Pick a row (the "No shout" one too) to see that match beside the list, as the
+game's match screen would show it: shots, xG, corners, fouls, cards, passes and
+possession, then the goals, assists, cards and injuries with their minutes,
+those already played included.
+
 Pick a future and click **Apply** (the button names the shout and its time)
 while the match is still paused: the trainer gives that shout at that exact time
 once you resume. Applying another before then replaces it. A change made after

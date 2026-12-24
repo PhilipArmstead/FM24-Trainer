@@ -2,6 +2,8 @@
 
 #include "trainer/table.h"
 
+#include "common/match_search.h"
+#include "enums/match.h"
 #include "trainer/window.h"
 
 #include <stdlib.h>
@@ -43,6 +45,33 @@ bool table_splitFuture(char *text, const char **cells) {
 		cells[1] = time + strlen(" at ");
 	}
 	return true;
+}
+
+const char *table_findDetails(const char *list, const uint32_t shout, const uint32_t tick) {
+	char line[MatchSearchLineLength];
+	for (const char *at = list; (at = table_readLine(at, line, sizeof line));) {
+		uint32_t rowShout = 0;
+		uint32_t rowTick = 0;
+		const char *text = NULL;
+		if (matchSearch_parseFuture(line, &rowShout, &rowTick, &text) && rowShout == shout &&
+				rowTick == tick) {
+			return at;
+		}
+	}
+	return NULL;
+}
+
+bool table_splitDetail(char *line, const char **cells) {
+	char *at = line;
+	for (int i = 0; i < TableDetailColumns; ++i) {
+		if (!at || *at != '\t') {
+			return false;
+		}
+		*at++ = 0;
+		cells[i] = at;
+		at = strchr(at, '\t');
+	}
+	return !at;
 }
 
 bool table_splitTalk(char *line, const char **cells) {

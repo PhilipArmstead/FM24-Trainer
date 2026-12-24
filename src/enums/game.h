@@ -138,8 +138,9 @@ enum ScheduleLayout {
 enum DatabaseLayout {
 	PersonRowId = 0x08, // u32: the person's database row
 	PersonUniqueId = 0x0C,
-	PersonForename = 0x58, // doubly indirect string
-	PersonSurname = 0x60,  // doubly indirect string
+	PersonForename = 0x58,   // doubly indirect string
+	PersonSurname = 0x60,    // doubly indirect string
+	PersonCommonName = 0x68, // doubly indirect string; absent for most people
 	PersonContract = 0xC8,
 	PlayerTrainingRating = 0x1C0, // u8, 1-20, in the player record
 	ContractTeam = 0x10,
@@ -195,10 +196,17 @@ enum MatchLayout {
 	DataBufferInput = 16,
 	DataBufferSize = 96,
 	StreamError = 16,
-	MatchChanges = 1872, // vector<TACTIC_CHANGE *>: {start, end}
-	ChangeTick = 8,      // i32: the tick it applies at, -1 for none
-	MatchClock = 2536,   // u32, 4 ticks per second
-	MatchFlags = 2724,   // u32
+	MatchChanges = 1872,  // vector<TACTIC_CHANGE *>: {start, end}
+	ChangeTick = 8,       // i32: the tick it applies at, -1 for none
+	MatchResult = 2352,   // the match's result object
+	ResultIncidents = 32, // vector<MATCH_INCIDENT *>: {start, end}, in the order they happened
+	IncidentMinute = 48,  // u8, as shown
+	IncidentSide = 49,    // u8: the player's, 0 home, 1 away
+	IncidentPlayer = 50,  // u8: his PlayerSquadIndex
+	IncidentType = 51,    // u8: MatchIncidentType, or one the match panel leaves out
+	IncidentAdded = 52,   // u8: minutes of stoppage time past IncidentMinute
+	MatchClock = 2536,    // u32, 4 ticks per second
+	MatchFlags = 2724,    // u32
 	MatchFinishedFlag = 0x4,
 	// Both set from before kick-off until the half-time whistle, whose tick clears 0x20
 	// (sub_141A93B30); extra time has 0x10 in place of 0x8.
@@ -210,13 +218,22 @@ enum MatchLayout {
 	TeamManager = 312, // the manager: u32 flags at ManagerFlags
 	ManagerFlags = 7600,
 	ManagerHumanInControl = 0x1,
-	TeamPlayers = 376,     // MATCH_PLAYER *[TeamPlayerCount]
-	TeamPlayerCount = 962, // i8: the matchday squad, substitutes included
-	PlayerStats = 5856,    // GAME_MATCH_PLAYER_STATS *
-	StatsPerson = 16,      // i32: -1 if not in the squad
+	TeamPlayers = 376,       // MATCH_PLAYER *[TeamPlayerCount]
+	TeamPlayerCount = 962,   // i8: the matchday squad, substitutes included
+	PlayerUniqueId = 80,     // u32: the person's PersonUniqueId
+	PlayerSquadIndex = 1723, // u8
+	PlayerStats = 5856,      // GAME_MATCH_PLAYER_STATS *
+	StatsPerson = 16,        // i32: -1 if not in the squad
+	StatsExpectedGoals = 48, // float
+	StatsShots = 132,
+	StatsShotsOnTarget = 133,
+	StatsFouls = 151,
 	StatsYellowCards = 154,
 	StatsRedCards = 155,
 	StatsInjuredOffMinute = 164, // u8: the minute he went off injured, 0 if he didn't
+	StatsPassesAttempted = 174,
+	StatsPassesCompleted = 175,
+	StatsCorners = 192,
 	// The session and a touchline shout (TACTIC_CHANGE type 17), as the game's UI builds one in
 	// sub_14025D290.
 	SessionManagerSessions = 8, // vector<GAME_MATCH_SESSION *>: {start, end}

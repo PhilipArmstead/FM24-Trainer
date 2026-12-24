@@ -14,6 +14,7 @@
 
 bool database_loadPeople(PeopleIndex *index);
 void database_freePeople(PeopleIndex *index);
+uint8_t *database_findPerson(const PeopleIndex *index, uint32_t uniqueId);
 
 // The first human manager's complete object (the evaluator of training talks takes it), and his
 // team in `team`; NULL if there is none.
@@ -42,3 +43,7 @@ uint8_t *database_findPersonClub(const uint8_t *person);
 
 // "Forename Surname"; returns false if the names cannot be read.
 bool database_getPersonName(const uint8_t *person, char *out, size_t size);
+
+// The name match screens show: the common name if the person has one, else "F. Surname"; returns
+// false if it cannot be read.
+bool database_getShortName(const uint8_t *person, char *out, size_t size);

@@ -47,6 +47,24 @@ TEST(table_splits_futures) {
 	ASSERT_BOOL_EQ(table_splitFuture(malformed, cells), false);
 }
 
+TEST(table_finds_a_futures_details) {
+	static const char list[] = "0 0 No shout: 0-0\n\t0\tShots\t1\n"
+														 "64 960 Demand More at 4:00: 1-0\n\t2\tShots\t3\n\t\t9'\tGoal: A. B\n"
+														 "2 960 Encourage at 4:00: 1-0\n\t4\tShots\t5\n";
+	char line[MatchSearchLineLength];
+	const char *cells[TableDetailColumns];
+	const char *at = table_findDetails(list, 64, 960);
+	at = at ? table_readLine(at, line, sizeof line) : NULL;
+	ASSERT_BOOL_EQ(at && table_splitDetail(line, cells), true);
+	assertCells(cells, (const char *[]){"2", "Shots", "3"}, TableDetailColumns);
+	at = at ? table_readLine(at, line, sizeof line) : NULL;
+	ASSERT_BOOL_EQ(at && table_splitDetail(line, cells), true);
+	assertCells(cells, (const char *[]){"", "9'", "Goal: A. B"}, TableDetailColumns);
+	at = at ? table_readLine(at, line, sizeof line) : NULL;
+	ASSERT_BOOL_EQ(at && !table_splitDetail(line, cells), true); // the next future
+	ASSERT_BOOL_EQ(table_findDetails(list, 64, 961) == NULL, true);
+}
+
 static void splitTalk(const char *text, const char *const *expected) {
 	char line[256];
 	(void)snprintf(line, sizeof line, "%s", text);
@@ -118,6 +136,7 @@ TEST(table_reads_lines) {
 
 void tableTest_register(void) {
 	test_run("table splits futures", test_table_splits_futures);
+	test_run("table finds a future's details", test_table_finds_a_futures_details);
 	test_run("table splits talks", test_table_splits_talks);
 	test_run("table reads lines", test_table_reads_lines);
 }

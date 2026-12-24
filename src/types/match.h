@@ -3,6 +3,8 @@
 
 #pragma once
 
+#include "enums/match.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -26,10 +28,41 @@ typedef struct MatchPrediction {
 	bool finished;
 } MatchPrediction;
 
+typedef struct MatchSideStats {
+	unsigned shots;
+	unsigned shotsOnTarget;
+	unsigned corners;
+	unsigned fouls;
+	unsigned passesAttempted;
+	unsigned passesCompleted;
+	double expectedGoals;
+} MatchSideStats;
+
+typedef struct MatchIncident {
+	uint8_t type;   // MatchIncidentType
+	uint8_t side;   // the player's, 0 home, 1 away
+	uint8_t player; // his place in MatchNames
+	uint8_t minute;
+	uint8_t added; // minutes of stoppage time past `minute`
+} MatchIncident;
+
+// What the match panel would show: the sides' statistics (home, away) and the notable events.
+typedef struct MatchDetails {
+	MatchSideStats sides[2];
+	MatchIncident incidents[MatchMaxIncidents];
+	size_t incidentCount;
+} MatchDetails;
+
+// The squads' names by squad index (home, away), "" if unknown.
+typedef struct MatchNames {
+	char names[2][MatchMaxPlayers][MatchNameLength];
+} MatchNames;
+
 // A searched future: the team shout `shout` at `tick`, and the ending it leads to.
 typedef struct MatchFuture {
 	uint32_t shout;
 	uint32_t tick;
 	int goalDifference; // the human side's, at the end
 	MatchPrediction ending;
+	MatchDetails details;
 } MatchFuture;

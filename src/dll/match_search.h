@@ -21,8 +21,8 @@ bool matchSearch_start(uint32_t goals, char *out, size_t size);
 
 // The search's state as a line ("ok: searching ...", "ok: done ...", "ok: stale ...", "ok: stopped
 // ...", "ok: too late ...", "ok: no search yet") in `out`, and its list (lines of
-// matchSearch_formatFuture, the no-shout row first, then the best futures) in `list`, replacing its
-// contents.
+// matchSearch_formatFuture, the no-shout row first, then the best futures, each followed by
+// its lines of matchDetails_append) in `list`, replacing its contents.
 void matchSearch_poll(char *out, size_t size, ByteBuffer *list);
 
 // Stops the search and waits for its threads; the outcome line goes to `out`.

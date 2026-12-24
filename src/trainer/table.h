@@ -7,6 +7,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <windows.h>
 
 
@@ -17,6 +18,13 @@ const char *table_readLine(const char *text, char *line, size_t size);
 // Splits the text of a shout search line (see matchSearch_parseFuture) in place into
 // TableFutureColumns cells; false if it is malformed.
 bool table_splitFuture(char *text, const char **cells);
+
+// The lines after the future's own in a search's list, its details first; NULL if it isn't there.
+const char *table_findDetails(const char *list, uint32_t shout, uint32_t tick);
+
+// Splits a detail line (see matchDetails_append) in place into TableDetailColumns cells; false if
+// it is not one.
+bool table_splitDetail(char *line, const char **cells);
 
 // Splits a player's line of the talk table in place into TableTalkColumns cells; false if it is
 // malformed.

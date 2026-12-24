@@ -20,6 +20,10 @@ void match_run(uint8_t *match, int32_t untilTick);
 uint8_t *match_copy(const uint8_t *match);
 // Fills `out`'s ending fields from where `match` stands.
 void match_read(const uint8_t *match, MatchPrediction *out);
+// Reads the statistics and notable events up to where `match` stands.
+void match_readDetails(const uint8_t *match, MatchDetails *out);
+// The squads' unique IDs (home, away) by squad index, 0 where there is no player.
+void match_readPlayerIds(const uint8_t *match, uint32_t ids[2][MatchMaxPlayers]);
 void match_delete(uint8_t *match);
 // 0 or 1 if exactly that side has a human in control, else -1.
 int match_findHumanSide(const uint8_t *match);

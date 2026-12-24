@@ -28,6 +28,7 @@ enum WindowControl {
 	WindowSearchButton,
 	WindowApplyButton,
 	WindowFuturesList,
+	WindowDetailsList,
 	WindowHelpBox,
 };
 
@@ -72,6 +73,7 @@ enum WindowColour {
 enum WindowTable {
 	TableFutureColumns = 6,
 	TableTalkColumns = 7,
+	TableDetailColumns = 3,
 	TableNameWidth = 30, // the talk table's name column (job_talks.c)
 };
 
@@ -84,6 +86,7 @@ enum WindowTimer {
 enum WindowFutureItem {
 	WindowFutureShoutShift = 16,
 	WindowFutureTickMask = 0xFFFF, // ticks stay below ShoutMaxTick
+	WindowNoFuture = -1,
 };
 
 enum WindowScheduleItem {
@@ -91,9 +94,9 @@ enum WindowScheduleItem {
 };
 
 enum WindowLayout {
-	WindowWidth = 1000,
-	WindowHeight = 640,
-	WindowMinWidth = 900,
+	WindowWidth = 1300,
+	WindowHeight = 720,
+	WindowMinWidth = 1200,
 	WindowMinHeight = 520,
 	WindowSidebarWidth = 170,
 	WindowStatusHeight = 32,
@@ -103,6 +106,7 @@ enum WindowLayout {
 	WindowDotSize = 8,
 	WindowTabIndent = 14,
 	WindowRowHeight = 32,
+	WindowDetailRowHeight = 22,
 	WindowHelpMargin = 12,
 	WindowTextHeight = -14, // pixels, as CreateFontW takes a character height
 	WindowTitleHeight = -22,
