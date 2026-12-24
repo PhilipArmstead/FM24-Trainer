@@ -10,19 +10,20 @@
 
 
 void job_startSearch(const Job *job) {
+	(void)job;
 	char line[ProtocolResultLength];
 	if (!matchRecord_enable(line, sizeof line)) {
 		job_writeResult("error: %s", line);
 		return;
 	}
-	(void)matchSearch_start(job->goals, line, sizeof line);
+	(void)matchSearch_start(line, sizeof line);
 	job_writeResult("%s", line);
 }
 
 void job_pollSearch(const Job *job) {
 	char line[ProtocolResultLength];
 	ByteBuffer list = {0};
-	matchSearch_poll(line, sizeof line, &list);
+	matchSearch_poll(job->goals, line, sizeof line, &list);
 	if (list.length && !files_write(job->output, list.data, list.length)) {
 		job_writeResult("error: cannot write the search's list");
 	} else {

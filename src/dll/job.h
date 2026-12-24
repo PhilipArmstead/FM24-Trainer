@@ -6,8 +6,8 @@
 // "command=perfect_intake" or "command=match_experience" and "enabled=1" or "enabled=0",
 // "command=schedule_teams" and "output=<full path>", or "command=schedule_copy" and
 // "team=<TeamIndex>", or "command=predict_match", or "command=inject_shout", "shout=<code>" and
-// "tick=<tick>", or "command=search_start" and "goals=<MatchGoal bits>", or "command=search_poll"
-// and "output=<full path>", or "command=search_stop", in any order.
+// "tick=<tick>", or "command=search_start", or "command=search_poll", "goals=<MatchGoal bits>" and
+// "output=<full path>", or "command=search_stop", in any order.
 #pragma once
 
 #include "types/job.h"

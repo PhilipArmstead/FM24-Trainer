@@ -97,14 +97,14 @@ void client_predictMatch(char *reply, const size_t size) {
 	client_submit(TRAINER_PIPE_NAME, "command=predict_match\n", ClientPredictTimeoutMs, reply, size);
 }
 
-void client_startSearch(const uint32_t goals, char *reply, const size_t size) {
-	char job[ClientErrorLength];
-	(void)snprintf(job, sizeof job, "command=search_start\ngoals=%u\n", (unsigned)goals);
-	client_submit(TRAINER_PIPE_NAME, job, ClientSearchTimeoutMs, reply, size);
+void client_startSearch(char *reply, const size_t size) {
+	client_submit(TRAINER_PIPE_NAME, "command=search_start\n", ClientSearchTimeoutMs, reply, size);
 }
 
-bool client_pollSearch(ByteBuffer *out) {
-	return submitWithOutput("search_poll", L"search", ClientSearchPollTimeoutMs, out);
+bool client_pollSearch(const uint32_t goals, ByteBuffer *out) {
+	char command[ClientErrorLength];
+	(void)snprintf(command, sizeof command, "search_poll\ngoals=%u", (unsigned)goals);
+	return submitWithOutput(command, L"search", ClientSearchPollTimeoutMs, out);
 }
 
 void client_stopSearch(char *reply, const size_t size) {
@@ -119,8 +119,9 @@ void client_applyShout(const uint32_t shout, const uint32_t tick, char *reply, c
 	client_submit(TRAINER_PIPE_NAME, job, ClientShoutTimeoutMs, reply, size);
 }
 
-// Submits the command with "output=" a new temporary file; `out` gets the result line and, if the
-// DLL wrote the file, a blank line and its contents. Returns false only if memory runs out.
+// Submits the command (and any keys, a line each) with "output=" a new temporary file; `out` gets
+// the result line and, if the DLL wrote the file, a blank line and its contents. Returns false only
+// if memory runs out.
 static bool submitWithOutput(
 	const char *command,
 	const wchar_t *fileTag,

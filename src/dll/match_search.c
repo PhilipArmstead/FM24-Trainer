@@ -35,7 +35,6 @@ typedef enum SearchState {
 } SearchState;
 
 // Set by matchSearch_start before the thread starts; read-only until it ends.
-static uint32_t goals;
 static int side;
 static uint64_t generation;
 static uint32_t standsAt; // where the live match stands, at most firstTick
@@ -54,6 +53,7 @@ static size_t tickCount;
 static uint32_t ticks[MatchSearchMaxTicks];
 static MatchFuture found[(size_t)MatchSearchMaxTicks * (size_t)ShoutCount];
 static size_t foundCount;
+static const MatchFuture *listed[sizeof found / sizeof *found]; // the last poll's, best first
 
 static HANDLE thread;
 static volatile long cancelled;
@@ -70,7 +70,7 @@ static void endThread(void);
 static void appendFuture(ByteBuffer *list, const MatchFuture *future, bool meetsGoals);
 static void formatTime(uint32_t tick, char *out, size_t size);
 
-bool matchSearch_start(const uint32_t wanted, char *out, const size_t size) {
+bool matchSearch_start(char *out, const size_t size) {
 	AcquireSRWLockShared(&lock);
 	const bool busy = state == SearchPreparing || state == SearchRunning;
 	ReleaseSRWLockShared(&lock);
@@ -111,7 +111,6 @@ bool matchSearch_start(const uint32_t wanted, char *out, const size_t size) {
 		return false;
 	}
 	const uint32_t latest = info.recordTick == (uint32_t)MatchNoTick ? 0 : info.recordTick;
-	goals = wanted;
 	generation = built;
 	const uint32_t earliest = runUntil + ShoutLeadTicks;
 	standsAt = runUntil > latest ? runUntil : latest + 1;
@@ -138,11 +137,11 @@ bool matchSearch_start(const uint32_t wanted, char *out, const size_t size) {
 	char from[MatchSearchTimeLength];
 	formatTime(firstTick, from, sizeof from);
 	(void)snprintf(out, size, "ok: searching from %s", from);
-	log_message("search: %s, goals %u", out, (unsigned)goals);
+	log_message("search: %s", out);
 	return true;
 }
 
-void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
+void matchSearch_poll(const uint32_t goals, char *out, const size_t size, ByteBuffer *list) {
 	buffer_clear(list);
 	AcquireSRWLockExclusive(&lock);
 	if ((state == SearchPreparing || state == SearchRunning) &&
@@ -150,14 +149,14 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 		cancelled = 1;
 		state = SearchStale;
 	}
-	qsort(found, foundCount, sizeof *found, matchSearch_compareFutures);
+	const size_t count = matchSearch_selectFutures(goals, side, &baseline, found, foundCount, listed);
 	if (state != SearchIdle && state != SearchPreparing && state != SearchTooLate &&
 			state != SearchFailed) {
 		const MatchFuture none = {.ending = baseline, .details = baselineDetails};
 		appendFuture(list, &none, matchSearch_meetsGoals(goals, side, &atFirst, &baseline, &baseline));
 	}
-	for (size_t i = 0; i < foundCount && i < MatchSearchMaxShown; ++i) {
-		appendFuture(list, &found[i], true);
+	for (size_t i = 0; i < count && i < MatchSearchMaxShown; ++i) {
+		appendFuture(list, listed[i], true);
 	}
 	char from[MatchSearchTimeLength];
 	formatTime(firstTick, from, sizeof from);
@@ -175,7 +174,7 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 				until,
 				tried,
 				total,
-				foundCount
+				count
 			);
 			break;
 		case SearchDone:
@@ -186,7 +185,7 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 				total,
 				from,
 				until,
-				foundCount
+				count
 			);
 			break;
 		case SearchTooLate:
@@ -199,12 +198,7 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 			break;
 		case SearchStopped:
 			(void)snprintf(
-				out,
-				size,
-				"ok: stopped: %ld of %u futures tried, %zu meet the goals",
-				tried,
-				total,
-				foundCount
+				out, size, "ok: stopped: %ld of %u futures tried, %zu meet the goals", tried, total, count
 			);
 			break;
 		case SearchFailed: (void)snprintf(out, size, "error: the search failed; see the log"); break;
@@ -294,13 +288,12 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	if (state == SearchRunning) {
 		state = cancelled ? SearchStopped : SearchDone;
 	}
-	const size_t kept = foundCount;
 	ReleaseSRWLockExclusive(&lock);
 	freeze_hold();
 	match_delete(paused);
 	freeze_release();
 	paused = NULL;
-	log_message("search: ended, %ld futures tried, %zu meet the goals", tried, kept);
+	log_message("search: ended, %ld futures tried", tried);
 	return 0;
 }
 
@@ -356,12 +349,12 @@ static bool tryShout(
 		return false;
 	}
 	AcquireSRWLockExclusive(&lock);
-	if (matchSearch_meetsGoals(goals, side, before, &ending, &baseline) &&
-			foundCount < sizeof found / sizeof *found) {
+	if (foundCount < sizeof found / sizeof *found) {
 		found[foundCount++] = (MatchFuture){
 			.shout = code,
 			.tick = tick,
 			.goalDifference = matchSearch_getGoalDifference(&ending, side),
+			.atShout = *before,
 			.ending = ending,
 			.details = details,
 		};

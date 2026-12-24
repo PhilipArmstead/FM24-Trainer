@@ -52,26 +52,26 @@ bool job_parse(char *text, Job *job) {
 static bool hasRequiredKeys(const Job *job) {
 	switch (job->command) {
 		case JobTrainingTalks:
-		case JobScheduleTeams:
-		case JobSearchPoll: return job->output[0] != 0;
+		case JobScheduleTeams: return job->output[0] != 0;
 		case JobPerfectIntake:
 		case JobMatchExperience: return job->enabled != JobSwitchUnset;
 		case JobScheduleCopy: return job->hasTeam;
 		case JobPredictMatch:
+		case JobSearchStart:
 		case JobSearchStop: return true;
 		case JobInjectShout: return job->hasShout && job->hasTick;
-		case JobSearchStart: return job->hasGoals;
+		case JobSearchPoll: return job->hasGoals && job->output[0];
 		case JobNone: return false;
 	}
 	return false;
 }
 
 // Whether the job has the keys its command needs and none it doesn't use: a team only means
-// something to schedule_copy, a shout and a tick only to inject_shout, goals only to search_start.
+// something to schedule_copy, a shout and a tick only to inject_shout, goals only to search_poll.
 static bool hasRightKeys(const Job *job) {
 	return hasRequiredKeys(job) && job->hasTeam == (job->command == JobScheduleCopy) &&
 				 (job->hasShout || job->hasTick) == (job->command == JobInjectShout) &&
-				 job->hasGoals == (job->command == JobSearchStart);
+				 job->hasGoals == (job->command == JobSearchPoll);
 }
 
 void job_writeResult(const char *format, ...) {
@@ -145,7 +145,7 @@ static bool parseLine(Job *job, const char *key, const char *value) {
 		return job->hasTick;
 	}
 	if (strcmp(key, "goals") == 0) {
-		job->hasGoals = parseU32(value, &job->goals) && job->goals >= 1 && job->goals <= GoalAll;
+		job->hasGoals = parseU32(value, &job->goals) && job->goals <= GoalAll;
 		return job->hasGoals;
 	}
 	if (strcmp(key, "enabled") == 0) {

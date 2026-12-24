@@ -62,7 +62,8 @@ typedef struct MatchNames {
 typedef struct MatchFuture {
 	uint32_t shout;
 	uint32_t tick;
-	int goalDifference; // the human side's, at the end
+	int goalDifference;      // the human side's, at the end
+	MatchPrediction atShout; // the match when the shout goes in
 	MatchPrediction ending;
 	MatchDetails details;
 } MatchFuture;

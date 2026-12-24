@@ -6,7 +6,6 @@
 #include "enums/match.h"
 #include "test.h"
 
-#include <stdlib.h>
 #include <string.h>
 
 
@@ -42,18 +41,47 @@ TEST(search_judges_each_goal_from_the_shout_on) {
 }
 
 TEST(search_ranks_by_goal_difference_then_time) {
-	MatchFuture futures[] = {
+	const MatchFuture futures[] = {
 		{.shout = 2, .tick = 900, .goalDifference = 1},
 		{.shout = 64, .tick = 300, .goalDifference = 1},
 		{.shout = 4, .tick = 100, .goalDifference = 0},
 		{.shout = 8, .tick = 300, .goalDifference = 1},
 		{.shout = 16, .tick = 600, .goalDifference = 2},
 	};
-	qsort(futures, 5, sizeof *futures, matchSearch_compareFutures);
+	const MatchFuture *selected[5] = {0};
+	ASSERT_INT_EQ((int)matchSearch_selectFutures(0, 1, &baseline, futures, 5, selected), 5);
 	const uint32_t shouts[] = {16, 8, 64, 2, 4};
 	for (int i = 0; i < 5; ++i) {
-		ASSERT_INT_EQ((int)futures[i].shout, (int)shouts[i]);
+		ASSERT_INT_EQ((int)selected[i]->shout, (int)shouts[i]);
 	}
+}
+
+// The same futures, filtered by one goal after another.
+TEST(search_selects_the_futures_meeting_the_goals) {
+	const MatchFuture futures[] = {
+		{.shout = 2, .goalDifference = -1, .atShout = atShout, .ending = baseline},
+		{.shout = 4,
+			.atShout = atShout,
+			.ending = {.home = {.goals = 1}, .away = {.goals = 1, .yellowCards = 2}}},
+		{.shout = 8, .atShout = atShout, .ending = atShout},
+	};
+	const MatchFuture *selected[3] = {0};
+	ASSERT_INT_EQ((int)matchSearch_selectFutures(GoalNoCards, 1, &baseline, futures, 3, selected), 2);
+	ASSERT_INT_EQ((int)selected[0]->shout, 8);
+	ASSERT_INT_EQ((int)selected[1]->shout, 2);
+	ASSERT_INT_EQ(
+		(int)matchSearch_selectFutures(GoalBetterResult, 1, &baseline, futures, 3, selected), 2
+	);
+	ASSERT_INT_EQ((int)selected[0]->shout, 4);
+	ASSERT_INT_EQ((int)selected[1]->shout, 8);
+	ASSERT_INT_EQ(
+		(int)matchSearch_selectFutures(
+			GoalBetterResult | GoalNoCards, 1, &baseline, futures, 3, selected
+		),
+		1
+	);
+	ASSERT_INT_EQ((int)selected[0]->shout, 8);
+	ASSERT_INT_EQ((int)matchSearch_selectFutures(0, 1, &baseline, futures, 3, selected), 3);
 }
 
 TEST(search_orders_times_coarse_to_fine) {
@@ -132,6 +160,10 @@ void matchSearchTest_register(void) {
 	);
 	test_run(
 		"search ranks by goal difference then time", test_search_ranks_by_goal_difference_then_time
+	);
+	test_run(
+		"search selects the futures meeting the goals",
+		test_search_selects_the_futures_meeting_the_goals
 	);
 	test_run("search orders times coarse to fine", test_search_orders_times_coarse_to_fine);
 	test_run("search formats and parses list lines", test_search_formats_and_parses_list_lines);

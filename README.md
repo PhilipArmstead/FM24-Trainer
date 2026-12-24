@@ -97,12 +97,14 @@ of the match. The recording starts when the trainer's DLL is
 loaded, so click any button before kick-off; otherwise the match is recorded
 from its next change.
 
-To find a shout that changes the ending, pause the match, tick the goals and
-click **Search shouts**. The trainer tries each of the eight team shouts at
+To find a shout that changes the ending, pause the match and click
+**Search shouts**. The trainer tries each of the eight team shouts at
 every later time from a match minute ahead (16 minutes apart first, then ever
 finer, down to 15 seconds), plays each future to the end on all but one of your
-processor's threads, and lists the futures that meet every ticked goal, best
-result first, under a "No shout" row with the ending as things stand:
+processor's threads, and lists the best 200 futures that meet every ticked goal,
+best result first, under a "No shout" row with the ending as things stand. Tick
+or untick a goal at any time, during the search or after it, to filter the list
+without searching again; with none ticked it lists any future:
 
 - **Better result**: a better goal difference than with no shout.
 - **No injuries**, **No cards**: none for your side after the shout.

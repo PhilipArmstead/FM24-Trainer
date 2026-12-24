@@ -50,7 +50,7 @@ enum MatchIncidentType {
 	IncidentYellowCard = 38,
 };
 
-// What a shout search must achieve (bits of the search_start job's "goals=").
+// What a searched future must achieve to be listed (bits of the search_poll job's "goals=").
 enum MatchGoal {
 	GoalBetterResult = 1,   // a better goal difference for the human side than the no-shout ending
 	GoalNoInjuries = 2,     // no player of the human side goes off injured after the shout

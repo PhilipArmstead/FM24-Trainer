@@ -24,8 +24,16 @@ bool matchSearch_meetsGoals(
 	const MatchPrediction *baseline
 );
 
-// qsort order: the best goal difference first, then the earliest tick, then the lowest code.
-int matchSearch_compareFutures(const void *a, const void *b);
+// Points `out` (room for `count`) at the futures meeting `goals`: the best goal difference first,
+// then the earliest tick, then the lowest code. Returns how many there are.
+size_t matchSearch_selectFutures(
+	uint32_t goals,
+	int side,
+	const MatchPrediction *baseline,
+	const MatchFuture *futures,
+	size_t count,
+	const MatchFuture **out
+);
 
 // The candidate times from `first` up to (not including) `last`, one every MatchSearchStep ticks,
 // coarse to fine: every MatchSearchCoarsest-th time first, then the halves between, and so on.

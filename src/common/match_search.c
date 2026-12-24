@@ -36,9 +36,9 @@ bool matchSearch_meetsGoals(
 					 getSide(ending, !side)->injuredOff > getSide(atShout, !side)->injuredOff);
 }
 
-int matchSearch_compareFutures(const void *a, const void *b) {
-	const MatchFuture *x = a;
-	const MatchFuture *y = b;
+static int compareFutures(const void *a, const void *b) {
+	const MatchFuture *x = *(const MatchFuture *const *)a;
+	const MatchFuture *y = *(const MatchFuture *const *)b;
 	if (x->goalDifference != y->goalDifference) {
 		return x->goalDifference > y->goalDifference ? -1 : 1;
 	}
@@ -46,6 +46,25 @@ int matchSearch_compareFutures(const void *a, const void *b) {
 		return x->tick < y->tick ? -1 : 1;
 	}
 	return (x->shout > y->shout) - (x->shout < y->shout);
+}
+
+size_t matchSearch_selectFutures(
+	const uint32_t goals,
+	const int side,
+	const MatchPrediction *baseline,
+	const MatchFuture *futures,
+	const size_t count,
+	const MatchFuture **out
+) {
+	size_t selected = 0;
+	for (size_t i = 0; i < count; ++i) {
+		const MatchFuture *future = &futures[i];
+		if (matchSearch_meetsGoals(goals, side, &future->atShout, &future->ending, baseline)) {
+			out[selected++] = future;
+		}
+	}
+	qsort((void *)out, selected, sizeof *out, compareFutures);
+	return selected;
 }
 
 size_t matchSearch_orderTicks(

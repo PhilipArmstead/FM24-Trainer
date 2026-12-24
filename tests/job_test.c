@@ -91,16 +91,17 @@ TEST(job_parses_an_inject_shout_job) {
 
 TEST(job_parses_the_search_jobs) {
 	Job job;
-	ASSERT_BOOL_EQ(parseJob("command=search_start\ngoals=5\n", &job), true);
+	ASSERT_BOOL_EQ(parseJob("command=search_start\n", &job), true);
 	ASSERT_INT_EQ((int)job.command, JobSearchStart);
-	ASSERT_INT_EQ((int)job.goals, 5);
-	ASSERT_BOOL_EQ(parseJob("command=search_start\n", &job), false);          // no goals
-	ASSERT_BOOL_EQ(parseJob("command=search_start\ngoals=0\n", &job), false); // none
-	ASSERT_BOOL_EQ(parseJob("command=search_start\ngoals=16\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=search_start\ngoals=5\n", &job), false);
 	ASSERT_BOOL_EQ(parseJob("command=search_stop\ngoals=1\n", &job), false);
-	ASSERT_BOOL_EQ(parseJob("command=search_poll\noutput=C:\\list.txt\n", &job), true);
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=5\noutput=C:\\list.txt\n", &job), true);
 	ASSERT_INT_EQ((int)job.command, JobSearchPoll);
-	ASSERT_BOOL_EQ(parseJob("command=search_poll\n", &job), false); // no output
+	ASSERT_INT_EQ((int)job.goals, 5);
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=0\noutput=C:\\list.txt\n", &job), true);
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=16\noutput=C:\\list.txt\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\noutput=C:\\list.txt\n", &job), false); // no goals
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=5\n", &job), false);             // no output
 	ASSERT_BOOL_EQ(parseJob("command=search_stop\n", &job), true);
 	ASSERT_INT_EQ((int)job.command, JobSearchStop);
 }

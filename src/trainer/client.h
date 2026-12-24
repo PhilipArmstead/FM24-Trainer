@@ -53,12 +53,13 @@ void client_copySchedule(uint32_t team, char *reply, size_t size);
 // result line goes to `reply`.
 void client_predictMatch(char *reply, size_t size);
 
-// Starts the shout search for `goals` (MatchGoal bits); the result line goes to `reply`.
-void client_startSearch(uint32_t goals, char *reply, size_t size);
+// Starts the shout search; the result line goes to `reply`.
+void client_startSearch(char *reply, size_t size);
 
 // The shout search's state: `out` gets the result line and, if there is one, a blank line and the
-// list (lines of matchSearch_formatFuture). Returns false only if memory runs out.
-bool client_pollSearch(ByteBuffer *out);
+// list of the futures meeting `goals` (MatchGoal bits; see matchSearch_poll). Returns false only if
+// memory runs out.
+bool client_pollSearch(uint32_t goals, ByteBuffer *out);
 
 // Stops the shout search; the result line goes to `reply`.
 void client_stopSearch(char *reply, size_t size);

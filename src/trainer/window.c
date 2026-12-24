@@ -47,11 +47,12 @@ static char copyReply[ProtocolResultLength];
 // The same for the prediction (the button is disabled).
 static char predictReply[ProtocolResultLength];
 // The same for the shout search: one poll at a time, and the buttons are disabled meanwhile.
-static uint32_t searchGoals;
 static char searchReply[ProtocolResultLength];
 static bool searching;     // the poll timer runs
 static bool polling;       // a poll is in flight
+static uint32_t pollGoals; // the goals the last poll asked for
 static bool pollStops;     // the poll in flight stops the search first
+static bool pollSearching; // the poll in flight was asked for during the running search
 static bool stopRequested; // stop once the poll in flight is back
 static ByteBuffer pollText;
 static bool pollTextComplete;
@@ -87,6 +88,8 @@ static void showPrediction(HWND window);
 static void startSearch(HWND window);
 static DWORD WINAPI runSearchStart(LPVOID parameter);
 static void showSearchStarted(HWND window);
+static uint32_t readGoals(HWND window);
+static void filterFutures(HWND window);
 static void startPoll(HWND window, bool stop);
 static DWORD WINAPI runPoll(LPVOID parameter);
 static void showPoll(HWND window);
@@ -227,6 +230,10 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowScheduleButton: startCopy(window); break;
 		case WindowPredictButton: startPrediction(window); break;
 		case WindowSearchButton: startSearch(window); break;
+		case WindowGoalResultCheckbox:
+		case WindowGoalInjuriesCheckbox:
+		case WindowGoalCardsCheckbox:
+		case WindowGoalOpponentCheckbox: filterFutures(window); break;
 		case WindowApplyButton: startApply(window); break;
 		default: break;
 	}
@@ -520,31 +527,12 @@ static void showPrediction(HWND window) {
 	EnableWindow(GetDlgItem(window, WindowPredictButton), TRUE);
 }
 
-// Starts a search for the ticked goals, or stops the one running.
+// Starts a search, or stops the one running.
 static void startSearch(HWND window) {
 	if (searching) {
 		EnableWindow(GetDlgItem(window, WindowSearchButton), FALSE);
 		layout_setStatus(window, L"Stopping the search...");
 		startPoll(window, true);
-		return;
-	}
-	static const struct {
-		int control;
-		uint32_t goal;
-	} goals[] = {
-		{WindowGoalResultCheckbox, GoalBetterResult},
-		{WindowGoalInjuriesCheckbox, GoalNoInjuries},
-		{WindowGoalCardsCheckbox, GoalNoCards},
-		{WindowGoalOpponentCheckbox, GoalOpponentInjury},
-	};
-	searchGoals = 0;
-	for (size_t i = 0; i < sizeof goals / sizeof goals[0]; ++i) {
-		if (IsDlgButtonChecked(window, goals[i].control) == BST_CHECKED) {
-			searchGoals |= goals[i].goal;
-		}
-	}
-	if (!searchGoals) {
-		layout_setStatus(window, L"Tick at least one goal");
 		return;
 	}
 	EnableWindow(GetDlgItem(window, WindowSearchButton), FALSE);
@@ -559,7 +547,7 @@ static void startSearch(HWND window) {
 }
 
 static DWORD WINAPI runSearchStart(LPVOID parameter) {
-	client_startSearch(searchGoals, searchReply, sizeof searchReply);
+	client_startSearch(searchReply, sizeof searchReply);
 	(void)PostMessageW(parameter, WindowSearchStarted, 0, 0);
 	return 0;
 }
@@ -576,6 +564,33 @@ static void showSearchStarted(HWND window) {
 	EnableWindow(GetDlgItem(window, WindowSearchButton), TRUE);
 }
 
+// The ticked goals (MatchGoal bits).
+static uint32_t readGoals(HWND window) {
+	static const struct {
+		int control;
+		uint32_t goal;
+	} goals[] = {
+		{WindowGoalResultCheckbox, GoalBetterResult},
+		{WindowGoalInjuriesCheckbox, GoalNoInjuries},
+		{WindowGoalCardsCheckbox, GoalNoCards},
+		{WindowGoalOpponentCheckbox, GoalOpponentInjury},
+	};
+	uint32_t ticked = 0;
+	for (size_t i = 0; i < sizeof goals / sizeof goals[0]; ++i) {
+		if (IsDlgButtonChecked(window, goals[i].control) == BST_CHECKED) {
+			ticked |= goals[i].goal;
+		}
+	}
+	return ticked;
+}
+
+// Lists the futures meeting the goals now ticked, if there has been a search.
+static void filterFutures(HWND window) {
+	if (searching || futuresText.length) {
+		startPoll(window, false); // one in flight asks again when it is back
+	}
+}
+
 // Asks for the search's state (stopping it first if `stop`); one request at a time.
 static void startPoll(HWND window, const bool stop) {
 	if (polling) {
@@ -584,6 +599,8 @@ static void startPoll(HWND window, const bool stop) {
 	}
 	polling = true;
 	pollStops = stop;
+	pollGoals = readGoals(window);
+	pollSearching = searching;
 	HANDLE thread = CreateThread(NULL, 0, runPoll, window, 0, NULL);
 	if (!thread) {
 		polling = false;
@@ -599,7 +616,7 @@ static DWORD WINAPI runPoll(LPVOID parameter) {
 		client_stopSearch(reply, sizeof reply);
 	}
 	ByteBuffer out = {0};
-	pollTextComplete = client_pollSearch(&out);
+	pollTextComplete = client_pollSearch(pollGoals, &out);
 	pollText = out;
 	(void)PostMessageW(parameter, WindowSearchPolled, 0, 0);
 	return 0;
@@ -608,6 +625,12 @@ static DWORD WINAPI runPoll(LPVOID parameter) {
 // Shows the state line and the list; a search no longer running ends the polling.
 static void showPoll(HWND window) {
 	polling = false;
+	if (searching && !pollSearching) { // about the search before this one
+		buffer_free(&pollText);
+		startPoll(window, stopRequested);
+		stopRequested = false;
+		return;
+	}
 	const char *text = buffer_getString(&pollText);
 	char line[ProtocolResultLength];
 	const size_t replyLength = strcspn(text, "\r\n");
@@ -620,11 +643,14 @@ static void showPoll(HWND window) {
 		showFutures(window, buffer_getString(&futuresText) + replyLength);
 	}
 	buffer_free(&pollText);
-	if (strncmp(line, "ok: searching", strlen("ok: searching")) != 0) {
+	if (searching && strncmp(line, "ok: searching", strlen("ok: searching")) != 0) {
 		endSearching(window);
 	} else if (stopRequested) {
 		stopRequested = false;
 		startPoll(window, true);
+	}
+	if (!polling && readGoals(window) != pollGoals) {
+		startPoll(window, false);
 	}
 }
 

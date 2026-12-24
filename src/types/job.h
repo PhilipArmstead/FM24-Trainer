@@ -19,7 +19,7 @@ typedef struct Job {
 	bool hasTeam;
 	uint32_t shout; // inject_shout: "shout=<code>", a power of two from ShoutEncourage to ShoutBerate
 	uint32_t tick;  // inject_shout: "tick=<tick>" it applies at, 1 to ShoutMaxTick
-	uint32_t goals; // search_start: "goals=<MatchGoal bits>", 1 to GoalAll
+	uint32_t goals; // search_poll: "goals=<MatchGoal bits>", 0 (any future) to GoalAll
 	bool hasShout;
 	bool hasTick;
 	bool hasGoals;
