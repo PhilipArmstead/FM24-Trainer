@@ -100,6 +100,19 @@ uint32_t match_getClock(const uint8_t *match) {
 	return clock;
 }
 
+bool match_isFirstHalf(const uint8_t *match) {
+	uint32_t flags = 0;
+	memcpy(&flags, match + MatchFlags, sizeof flags);
+	return (flags & MatchFirstHalfFlags) == MatchFirstHalfFlags;
+}
+
+// A tick at a time, as only the replay knows the stoppage time.
+void match_runToHalfTime(uint8_t *match) {
+	for (uint32_t tick = match_getClock(match); tick < ShoutMaxTick && match_isFirstHalf(match);) {
+		match_run(match, (int32_t)++tick);
+	}
+}
+
 // Points the buffer's input stream at `bytes` and clears its error.
 static void setInput(uint8_t *buffer, uint8_t *bytes, const size_t size) {
 	uint8_t *shared = (uint8_t *)readPointer(buffer, DataBufferShared);

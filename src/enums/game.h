@@ -200,6 +200,9 @@ enum MatchLayout {
 	MatchClock = 2536,   // u32, 4 ticks per second
 	MatchFlags = 2724,   // u32
 	MatchFinishedFlag = 0x4,
+	// Both set from before kick-off until the half-time whistle, whose tick clears 0x20
+	// (sub_141A93B30); extra time has 0x10 in place of 0x8.
+	MatchFirstHalfFlags = 0x28,
 	MatchTeamHome = 52728, // MATCH_TEAM *
 	MatchTeamAway = 52736,
 	MatchRunToEnd = 1, // GAME_MATCH__Run's mode

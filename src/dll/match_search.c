@@ -26,6 +26,7 @@ typedef enum SearchState {
 	SearchPreparing, // replaying to the first time and playing the no-shout ending
 	SearchRunning,
 	SearchDone,
+	SearchTooLate, // no time left before half-time
 	SearchStale,
 	SearchStopped,
 	SearchFailed,
@@ -35,6 +36,7 @@ typedef enum SearchState {
 static uint32_t goals;
 static int side;
 static uint64_t generation;
+static uint32_t standsAt; // where the live match stands, at most firstTick
 static uint32_t firstTick;
 static uint8_t *paused; // the match at firstTick (not yet played), the thread's to delete
 
@@ -43,6 +45,7 @@ static SRWLOCK lock = SRWLOCK_INIT;
 static SearchState state;
 static MatchPrediction atFirst;  // the match at firstTick
 static MatchPrediction baseline; // the no-shout ending
+static bool firstHalf;           // futures end at half-time; the search thread's to set
 static size_t tickCount;
 static uint32_t ticks[MatchSearchMaxTicks];
 static MatchFuture found[(size_t)MatchSearchMaxTicks * (size_t)ShoutCount];
@@ -56,6 +59,7 @@ static DWORD WINAPI runSearch(LPVOID parameter);
 static void tryTick(void *context, size_t index);
 static bool
 tryShout(const uint8_t *atTick, const MatchPrediction *before, uint32_t code, uint32_t tick);
+static void playOut(uint8_t *match);
 static void setState(SearchState next);
 static void endThread(void);
 static void appendLine(ByteBuffer *list, const char *line);
@@ -105,12 +109,14 @@ bool matchSearch_start(const uint32_t wanted, char *out, const size_t size) {
 	goals = wanted;
 	generation = built;
 	const uint32_t earliest = runUntil + ShoutLeadTicks;
+	standsAt = runUntil > latest ? runUntil : latest + 1;
 	firstTick = earliest > latest ? earliest : latest + 1;
 	paused = match;
 	cancelled = 0;
 	tried = 0;
 	AcquireSRWLockExclusive(&lock);
 	state = SearchPreparing;
+	firstHalf = false;
 	tickCount = 0;
 	foundCount = 0;
 	ReleaseSRWLockExclusive(&lock);
@@ -140,7 +146,8 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 	}
 	qsort(found, foundCount, sizeof *found, matchSearch_compareFutures);
 	char line[MatchSearchLineLength];
-	if (state != SearchIdle && state != SearchPreparing && state != SearchFailed) {
+	if (state != SearchIdle && state != SearchPreparing && state != SearchTooLate &&
+			state != SearchFailed) {
 		const MatchFuture none = {.ending = baseline};
 		matchSearch_formatFuture(
 			&none, matchSearch_meetsGoals(goals, side, &atFirst, &baseline, &baseline), line, sizeof line
@@ -154,6 +161,7 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 	char from[MatchSearchTimeLength];
 	formatTime(firstTick, from, sizeof from);
 	const unsigned total = (unsigned)(tickCount * ShoutCount);
+	const char *until = firstHalf ? " to half-time" : "";
 	switch (state) {
 		case SearchIdle: (void)snprintf(out, size, "ok: no search yet"); break;
 		case SearchPreparing: (void)snprintf(out, size, "ok: searching: replaying to %s", from); break;
@@ -161,8 +169,9 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 			(void)snprintf(
 				out,
 				size,
-				"ok: searching from %s: %ld of %u futures tried, %zu meet the goals",
+				"ok: searching from %s%s: %ld of %u futures tried, %zu meet the goals",
 				from,
+				until,
 				tried,
 				total,
 				foundCount
@@ -170,7 +179,18 @@ void matchSearch_poll(char *out, const size_t size, ByteBuffer *list) {
 			break;
 		case SearchDone:
 			(void)snprintf(
-				out, size, "ok: done: %u futures tried from %s, %zu meet the goals", total, from, foundCount
+				out,
+				size,
+				"ok: done: %u futures tried from %s%s, %zu meet the goals",
+				total,
+				from,
+				until,
+				foundCount
+			);
+			break;
+		case SearchTooLate:
+			(void)snprintf(
+				out, size, "ok: too late to shout before half-time; search again in the second half"
 			);
 			break;
 		case SearchStale:
@@ -206,16 +226,22 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	(void)parameter;
 	game_initThread();
 	freeze_hold(); // replays never block in the kernel, so a freeze could not pause this thread
+	match_run(paused, (int32_t)standsAt);
+	const bool toHalfTime = match_isFirstHalf(paused);
 	match_run(paused, (int32_t)firstTick);
 	MatchPrediction first = {0};
 	match_read(paused, &first);
 	uint8_t *rest = match_copy(paused);
 	MatchPrediction ending = {0};
 	uint32_t last = 0;
+	AcquireSRWLockExclusive(&lock);
+	firstHalf = toHalfTime;
+	ReleaseSRWLockExclusive(&lock);
 	if (rest) {
-		match_run(rest, MatchNoTick);
+		playOut(rest);
 		match_read(rest, &ending);
-		last = match_getClock(rest);
+		// The whistle's own tick has the team talk, so it is too late for a shout.
+		last = match_getClock(rest) - toHalfTime;
 		match_delete(rest);
 	}
 	freeze_release();
@@ -224,7 +250,7 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	baseline = ending;
 	tickCount = rest ? matchSearch_orderTicks(firstTick, last, ticks, MatchSearchMaxTicks) : 0;
 	if (state == SearchPreparing) {
-		state = rest ? SearchRunning : SearchFailed;
+		state = !rest ? SearchFailed : toHalfTime && !tickCount ? SearchTooLate : SearchRunning;
 	}
 	const size_t count = tickCount;
 	ReleaseSRWLockExclusive(&lock);
@@ -286,7 +312,7 @@ static bool tryShout(
 	const bool ok = copy && matchShout_add(copy, side, code, tick);
 	MatchPrediction ending = {0};
 	if (ok) {
-		match_run(copy, MatchNoTick);
+		playOut(copy);
 		match_read(copy, &ending);
 	}
 	if (copy) {
@@ -308,6 +334,15 @@ static bool tryShout(
 	}
 	ReleaseSRWLockExclusive(&lock);
 	return true;
+}
+
+// Plays a future to where it is judged.
+static void playOut(uint8_t *match) {
+	if (firstHalf) {
+		match_runToHalfTime(match);
+	} else {
+		match_run(match, MatchNoTick);
+	}
 }
 
 static void setState(const SearchState next) {

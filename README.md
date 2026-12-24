@@ -109,6 +109,12 @@ result first, under a "No shout" row with the ending as things stand:
 - **Opposition injury**: at least one opposition player goes off injured after
   the shout.
 
+A search started in the first half tries only times before half-time and plays
+each future only to half-time, so the goals and the list go by the half-time
+score, cards and injuries: your team talk changes everything after it. If no
+time is left before half-time, the trainer says so; search again in the second
+half.
+
 Pick a future and click **Apply** (the button names the shout and its time)
 while the match is still paused: the trainer gives that shout at that exact time
 once you resume. Applying another before then replaces it. A change made after

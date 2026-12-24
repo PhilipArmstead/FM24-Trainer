@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "common/match_search.h"
+#include "dll/match.h"
+#include "enums/game.h"
 #include "enums/match.h"
 #include "test.h"
 
@@ -109,6 +111,21 @@ TEST(search_formats_and_parses_list_lines) {
 	ASSERT_BOOL_EQ(matchSearch_parseFuture("ok: done", &shout, &tick, &text), false);
 }
 
+// The flags the game sets: at creation, in play, stopped, at half-time and in extra time.
+TEST(search_tells_the_first_half_from_the_match_flags) {
+	static uint8_t match[MatchFlags + sizeof(uint32_t)];
+	const uint32_t firstHalf[] = {0x29, 0x68, 0x368};
+	for (size_t i = 0; i < sizeof firstHalf / sizeof *firstHalf; ++i) {
+		memcpy(match + MatchFlags, &firstHalf[i], sizeof *firstHalf);
+		ASSERT_BOOL_EQ(match_isFirstHalf(match), true);
+	}
+	const uint32_t later[] = {0x100049, 0x48, 0x51, 0x70, 0x1000000, MatchFinishedFlag};
+	for (size_t i = 0; i < sizeof later / sizeof *later; ++i) {
+		memcpy(match + MatchFlags, &later[i], sizeof *later);
+		ASSERT_BOOL_EQ(match_isFirstHalf(match), false);
+	}
+}
+
 void matchSearchTest_register(void) {
 	test_run(
 		"search judges each goal from the shout on", test_search_judges_each_goal_from_the_shout_on
@@ -118,4 +135,8 @@ void matchSearchTest_register(void) {
 	);
 	test_run("search orders times coarse to fine", test_search_orders_times_coarse_to_fine);
 	test_run("search formats and parses list lines", test_search_formats_and_parses_list_lines);
+	test_run(
+		"search tells the first half from the match flags",
+		test_search_tells_the_first_half_from_the_match_flags
+	);
 }

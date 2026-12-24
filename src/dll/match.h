@@ -24,3 +24,7 @@ void match_delete(uint8_t *match);
 // 0 or 1 if exactly that side has a human in control, else -1.
 int match_findHumanSide(const uint8_t *match);
 uint32_t match_getClock(const uint8_t *match);
+// True from before kick-off until the half-time whistle.
+bool match_isFirstHalf(const uint8_t *match);
+// Plays on through the tick of the half-time whistle, before the second half; does nothing past it.
+void match_runToHalfTime(uint8_t *match);

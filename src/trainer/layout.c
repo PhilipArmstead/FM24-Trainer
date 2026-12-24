@@ -46,6 +46,8 @@ static const wchar_t helpText[] =
 	L"team shouts at every later time (16 minutes apart first, then finer, down to 15 seconds), "
 	L"plays each to the end, and lists the futures meeting every ticked goal, best result first, "
 	L"under a No shout row with the ending as things stand.\r\n"
+	L"In the first half it tries only times before half-time and shows the score, cards and injuries "
+	L"at half-time, as your team talk changes the rest.\r\n"
 	L"Better result: a better goal difference than with no shout.\r\n"
 	L"No injuries, No cards: none for your side after the shout.\r\n"
 	L"Opposition injury: at least one opposition player goes off injured after it.\r\n"
