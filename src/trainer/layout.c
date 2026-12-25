@@ -28,6 +28,13 @@ static const wchar_t helpText[] =
 	L"band) and ability cap tier 5 (no cap on CA growth), rewritten every 5 seconds while the game "
 	L"is idle. A player who leaves those clubs gets 1 for both. It lasts until you untick it or the "
 	L"game exits; unticking it leaves the values as they are.\r\n\r\n"
+	L"SONS IN THE NEXT INTAKE\r\n"
+	L"Type a number from 1 to 25 and click Make my sons. It counts the players of your next youth "
+	L"intake who are your sons already and makes up the difference: the best quality tier first, "
+	L"then "
+	L"those of your nationality. It never undoes any. Use it between your club's preview day and "
+	L"intake day; the game makes them your sons on intake day, with your surname and nationality. "
+	L"Save first: only reloading undoes it.\r\n\r\n"
 	L"HOLD TRAINING TALKS\r\n"
 	L"Gives every player of your club the training talk the game is predicted to accept, as the "
 	L"quick chat on the training screen would.\r\n\r\n"
@@ -118,7 +125,7 @@ static const WindowControlSpec controls[] = {
 	{WindowLabel,
 		WindowPageClub,
 		L"STATIC",
-		L"These stay on until you untick them or the game exits.",
+		L"What you tick stays on until you untick it or the game exits.",
 		LABEL_STYLE,
 		WindowFontText,
 		WindowLookMuted,
@@ -156,6 +163,39 @@ static const WindowControlSpec controls[] = {
 		WindowFontText,
 		WindowLookMutedOnWhite,
 		{18, 242, -80, 20}},
+	{WindowLabel,
+		WindowPageClub,
+		L"STATIC",
+		L"Makes players of your next intake your sons, best tier first, up to this many in all. Use it "
+		L"between preview day and intake day. Save first: it can't be undone.",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookMutedOnWhite,
+		{18, 334, -260, 40}},
+	{WindowLabel,
+		WindowPageClub,
+		L"STATIC",
+		L"Sons in the next intake (1-25)",
+		LABEL_STYLE,
+		WindowFontStrong,
+		WindowLookOnWhite,
+		{18, 308, -260, 24}},
+	{WindowSonsBox,
+		WindowPageClub,
+		L"EDIT",
+		L"1",
+		WS_TABSTOP | ES_NUMBER | ES_CENTER,
+		WindowFontText,
+		WindowLookFramed,
+		{-220, 336, 48, 20}},
+	{WindowSonsButton,
+		WindowPageClub,
+		L"BUTTON",
+		L"Make my sons",
+		BUTTON_STYLE,
+		WindowFontText,
+		WindowLookPlain,
+		{-158, 329, 140, 34}},
 
 	{WindowLabel,
 		WindowPageTraining,
@@ -356,6 +396,7 @@ static const WindowControlSpec controls[] = {
 static const WindowPanel panels[] = {
 	{WindowPageClub, {0, 92, 0, 98}},
 	{WindowPageClub, {0, 204, 0, 78}},
+	{WindowPageClub, {0, 296, 0, 98}},
 	{WindowPageTraining, {0, -72, 0, 72}},
 	{WindowPageMatch, {0, 92, 0, 56}},
 };
@@ -475,6 +516,7 @@ void layout_createControls(HWND window) {
 	setUpTable(GetDlgItem(window, WindowTalksList), WindowTalksList);
 	setUpTable(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
 	setUpTable(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
+	SendDlgItemMessageW(window, WindowSonsBox, EM_LIMITTEXT, 2, 0); // digits
 	SendDlgItemMessageW(
 		window,
 		WindowHelpBox,
@@ -527,7 +569,8 @@ void layout_placeControls(HWND window) {
 	placeColumns(GetDlgItem(window, WindowTalksList), WindowTalksList);
 	placeColumns(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
 	placeColumns(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
-	InvalidateRect(window, NULL, TRUE);
+	// The children too: a narrower label does not wrap its text again by itself.
+	RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
 
 void layout_showPage(HWND window, const WindowPage page) {
@@ -633,8 +676,10 @@ void layout_drawButton(const DRAWITEMSTRUCT *item) {
 	fillRect(
 		item->hDC,
 		&rect,
-		tab || spec->id == WindowSearchButton || spec->id == WindowScheduleButton ? ColourWhite
-																																							: ColourBackground
+		tab || spec->id == WindowSearchButton || spec->id == WindowScheduleButton ||
+				spec->id == WindowSonsButton
+			? ColourWhite
+			: ColourBackground
 	);
 	drawRoundedBox(item->hDC, &rect, fill, border);
 	wchar_t label[WindowButtonTextLength];

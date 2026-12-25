@@ -106,6 +106,18 @@ TEST(job_parses_the_search_jobs) {
 	ASSERT_INT_EQ((int)job.command, JobSearchStop);
 }
 
+TEST(job_parses_a_make_sons_job) {
+	Job job;
+	ASSERT_BOOL_EQ(parseJob("command=make_sons\nsons=25\n", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobMakeSons);
+	ASSERT_INT_EQ((int)job.sons, 25);
+	ASSERT_BOOL_EQ(parseJob("command=make_sons\nsons=1\n", &job), true);
+	ASSERT_BOOL_EQ(parseJob("command=make_sons\nsons=0\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=make_sons\nsons=26\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=make_sons\n", &job), false); // no number
+	ASSERT_BOOL_EQ(parseJob("command=search_stop\nsons=1\n", &job), false);
+}
+
 TEST(job_rejects_malformed_jobs) {
 	Job job;
 	ASSERT_BOOL_EQ(parseJob("", &job), false);
@@ -132,6 +144,7 @@ void jobTest_register(void) {
 	test_run("job parses a predict match job", test_job_parses_a_predict_match_job);
 	test_run("job parses an inject shout job", test_job_parses_an_inject_shout_job);
 	test_run("job parses the search jobs", test_job_parses_the_search_jobs);
+	test_run("job parses a make sons job", test_job_parses_a_make_sons_job);
 	test_run("job rejects malformed jobs", test_job_rejects_malformed_jobs);
 	test_run("job result is taken once", test_job_result_is_taken_once);
 }

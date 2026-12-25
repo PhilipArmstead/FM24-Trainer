@@ -40,6 +40,10 @@ void client_setPerfectIntake(bool enabled, char *reply, size_t size);
 // `reply`.
 void client_setMatchExperience(bool enabled, char *reply, size_t size);
 
+// Makes players of the next youth intake the manager's sons until `sons` are, injecting the DLL if
+// needed; the result line goes to `reply`.
+void client_makeSons(uint32_t sons, char *reply, size_t size);
+
 // Lists the human clubs' teams whose training week can be copied, injecting the DLL if needed.
 // `out` gets the result line and, if the DLL wrote one, a blank line and the team list (lines of
 // trainingSchedule_formatTeamLine). Returns false only if memory runs out.

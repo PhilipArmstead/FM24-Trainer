@@ -11,7 +11,7 @@
 // serving its own, differently named pipe until the game exits.
 #pragma once
 
-#define TRAINER_VERSION L"0.5.12"
+#define TRAINER_VERSION L"0.5.13"
 #define TRAINER_DLL_NAME (L"fm24-trainer-" TRAINER_VERSION L".dll")
 #define TRAINER_PIPE_NAME (L"\\\\.\\pipe\\FM24Trainer_" TRAINER_VERSION)
 #define TRAINER_LOG_FILE L"fm24-trainer.log"

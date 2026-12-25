@@ -10,6 +10,7 @@
 #include "enums/protocol.h"
 #include "enums/talks.h"
 #include "enums/window.h"
+#include "enums/youth_sons.h"
 #include "trainer/client.h"
 #include "trainer/embedded.h"
 #include "trainer/layout.h"
@@ -37,6 +38,9 @@ static char intakeReply[ProtocolResultLength];
 // The same for the match experience switch.
 static bool experienceRequested;
 static char experienceReply[ProtocolResultLength];
+// The same for the sons (the button is disabled).
+static uint32_t sonsWanted;
+static char sonsReply[ProtocolResultLength];
 // The same for the team list (one request at a time) and the copy (the button is disabled).
 static bool teamsLoading;
 static LRESULT teamsSelected = WindowNoTeam; // the team picked before the list was reloaded
@@ -76,6 +80,9 @@ static void showIntakeResult(HWND window);
 static void startExperience(HWND window);
 static DWORD WINAPI runExperience(LPVOID parameter);
 static void showExperienceResult(HWND window);
+static void startSons(HWND window);
+static DWORD WINAPI runSons(LPVOID parameter);
+static void showSonsResult(HWND window);
 static void startTeams(HWND window);
 static DWORD WINAPI runTeams(LPVOID parameter);
 static void showTeams(HWND window);
@@ -198,6 +205,7 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WindowTalksDone: showTalks(window); return 0;
 		case WindowIntakeDone: showIntakeResult(window); return 0;
 		case WindowExperienceDone: showExperienceResult(window); return 0;
+		case WindowSonsDone: showSonsResult(window); return 0;
 		case WindowScheduleTeamsDone: showTeams(window); return 0;
 		case WindowScheduleCopyDone: showCopyResult(window); return 0;
 		case WindowPredictDone: showPrediction(window); return 0;
@@ -226,6 +234,7 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowStatusLabel: openLog(window); break;
 		case WindowIntakeCheckbox: startIntake(window); break;
 		case WindowExperienceCheckbox: startExperience(window); break;
+		case WindowSonsButton: startSons(window); break;
 		case WindowTalksButton: startTalks(window); break;
 		case WindowScheduleButton: startCopy(window); break;
 		case WindowPredictButton: startPrediction(window); break;
@@ -403,6 +412,34 @@ static void showExperienceResult(HWND window) {
 		);
 	}
 	EnableWindow(GetDlgItem(window, WindowExperienceCheckbox), TRUE);
+}
+
+static void startSons(HWND window) {
+	sonsWanted = GetDlgItemInt(window, WindowSonsBox, NULL, FALSE); // 0 if it isn't a number
+	if (sonsWanted < YouthSonsMin || sonsWanted > YouthSonsMax) {
+		layout_setStatus(window, L"Type a number of sons from 1 to 25");
+		return;
+	}
+	EnableWindow(GetDlgItem(window, WindowSonsButton), FALSE);
+	layout_setStatus(window, L"Making your sons; keep the game idle...");
+	HANDLE thread = CreateThread(NULL, 0, runSons, window, 0, NULL);
+	if (!thread) {
+		(void)snprintf(sonsReply, sizeof sonsReply, "error: cannot start making the sons");
+		showSonsResult(window);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runSons(LPVOID parameter) {
+	client_makeSons(sonsWanted, sonsReply, sizeof sonsReply);
+	(void)PostMessageW(parameter, WindowSonsDone, 0, 0);
+	return 0;
+}
+
+static void showSonsResult(HWND window) {
+	showStatus(window, sonsReply);
+	EnableWindow(GetDlgItem(window, WindowSonsButton), TRUE);
 }
 
 // Reloads the team list each time it opens, so a change of club shows up.

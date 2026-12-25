@@ -93,6 +93,12 @@ void client_copySchedule(const uint32_t team, char *reply, const size_t size) {
 	client_submit(TRAINER_PIPE_NAME, job, ClientScheduleCopyTimeoutMs, reply, size);
 }
 
+void client_makeSons(const uint32_t sons, char *reply, const size_t size) {
+	char job[ClientErrorLength];
+	(void)snprintf(job, sizeof job, "command=make_sons\nsons=%u\n", (unsigned)sons);
+	client_submit(TRAINER_PIPE_NAME, job, ClientSonsTimeoutMs, reply, size);
+}
+
 void client_predictMatch(char *reply, const size_t size) {
 	client_submit(TRAINER_PIPE_NAME, "command=predict_match\n", ClientPredictTimeoutMs, reply, size);
 }

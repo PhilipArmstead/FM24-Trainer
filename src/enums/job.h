@@ -16,6 +16,7 @@ typedef enum JobCommand {
 	JobSearchStart,     // start the shout search (the match paused)
 	JobSearchPoll,      // report the shout search's state and list
 	JobSearchStop,      // stop the shout search
+	JobMakeSons,        // make players of the next youth intake the manager's sons
 } JobCommand;
 
 typedef enum JobSwitch {

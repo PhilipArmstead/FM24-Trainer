@@ -115,6 +115,7 @@ enum GameData {
 
 // Clubs, teams and their training schedules (sub_1438F6940, sub_144EB1030, sub_144EB1FE0).
 enum ScheduleLayout {
+	ClubIndex = 0x08,        // u32: the club's place in the club list
 	ClubTeams = 24,          // vector<TEAM *>: {start, end}
 	ClubName = 0xC0,         // string object
 	ClubSeason = 0x100,      // pointer to the season dates
@@ -129,7 +130,7 @@ enum ScheduleLayout {
 	MapNodeParent = 8,       // the head's parent is the root
 	MapNodeRight = 16,
 	MapNodeIsNil = 25,        // u8
-	MapNodeKey = 32,          // TEAM *
+	MapNodeKey = 32,          // TEAM *, or the club index of an intake
 	MapNodeWeeks = 72,        // the record's vector<week *>: {start, end}, in no order
 	ScheduleSenderTeam = 152, // u32 in the object RvaScheduleWeekSend reads the team from
 };
@@ -141,10 +142,20 @@ enum DatabaseLayout {
 	PersonForename = 0x58,   // doubly indirect string
 	PersonSurname = 0x60,    // doubly indirect string
 	PersonCommonName = 0x68, // doubly indirect string; absent for most people
+	PersonNation = 0x70,
+	PersonRelationships = 0x80, // pointer to a vector of entries: {start, end}; may be NULL
 	PersonContract = 0xC8,
+	RelationshipSize = 16, // the other object's pointer first
+	RelationshipKind = 10, // u8: what the other object is
+	RelationshipWithPlace = 2,
+	RelationshipWithNation = 8,
+	RelationshipCategory = 11, // u8
+	RelationshipNationality = 9,
+	PlaceNation = 368,            // pointer
 	PlayerTrainingRating = 0x1C0, // u8, 1-20, in the player record
 	ContractTeam = 0x10,
 	TeamClub = 0x30,
+	TeamManagerObject = 0x80, // the manager's complete object
 	PeopleListHolder = 0x80,
 	RttiLocatorSignature = 1, // a complete object locator's first u32 on x64
 	RttiTypeDescriptorName = 0x10,
@@ -153,8 +164,14 @@ enum DatabaseLayout {
 // Youth intake objects. A player record's person is a virtual base, as in TalkLayout.
 enum YouthLayout {
 	ClubUniqueId = 0x0C,
-	TemplateClub = 16,                 // pointer
-	TemplateType = 51,                 // u8: quality tier, 1 is the best
+	TemplateClub = 16,      // pointer
+	TemplateType = 51,      // u8: quality tier, 1 is the best
+	TemplateBrothers = 128, // vector: {start, end}
+	TemplateFather = 152,   // his person, or NULL
+	TemplateNation = 168,
+	TemplateSecondNation = 176, // may be NULL
+	TemplateSurname = 200,
+	TemplateSize = 232,
 	PlayerCurrentAbility = 0x200,      // i16, 0-200
 	PlayerPotentialAbility = 0x202,    // i16, 0-200
 	PlayerAttributes = 0x208,          // 69 u8: 15 positions (1-20), then 54 attributes (x5)
@@ -165,6 +182,8 @@ enum YouthLayout {
 	PersonVfAge = 408,            // char (person at vbase slot 4, const int *date)
 	RegenArchetypes = 144,        // vector<record *>: {start, end}
 	ArchetypeMultipliers = 16,    // 69 floats
+	RegenIntakes = 256,           // map<ClubIndex, vector<template>>: its head node; MapNode* below
+	IntakeTemplates = 40,         // in its nodes: {start, end}
 	PreviewGrades = 48,           // vector of {u8 group, u8 grade}: {start, end}
 	PreviewWeakGroups = 104,      // vector: {start, end}
 	PreviewRating = 148,          // u8, 11-20 (20 = 5 stars)

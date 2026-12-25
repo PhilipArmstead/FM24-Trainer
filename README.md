@@ -68,6 +68,17 @@ reset of match experience is undone. A player who leaves those clubs gets 1 for
 both. It lasts until you untick it or the game exits; unticking it leaves the
 values as they are.
 
+To have sons in your next youth intake, type how many (1 to 25) under **Sons in
+the next intake** and click **Make my sons**. The trainer counts the incoming
+players who are your sons already and makes up the difference: the best quality
+tier first, then players who share your nationality. It never undoes any, and
+it leaves alone a player who is already someone else's son or brother.
+
+Use it between your club's preview day and intake day, while the game holds the
+incoming players. The game makes them your sons itself on intake day, with your
+surname and nationality; their ability doesn't change. You must manage the
+club's first team. Save first: only reloading undoes it.
+
 ## Training
 
 Click **Hold training talks** to talk to your players. Every player under

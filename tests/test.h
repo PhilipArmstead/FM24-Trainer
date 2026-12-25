@@ -20,6 +20,7 @@ void test_assertBoolEq(
 // Each test file's tests (tests/*_test.c).
 void trainingTalkTest_register(void);
 void perfectIntakeTest_register(void);
+void youthSonsTest_register(void);
 void matchExperienceTest_register(void);
 void trainingScheduleTest_register(void);
 void matchPredictionTest_register(void);

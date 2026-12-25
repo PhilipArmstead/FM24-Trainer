@@ -65,6 +65,7 @@ static void registerTests(void) {
 	// The DLL's.
 	trainingTalkTest_register();
 	perfectIntakeTest_register();
+	youthSonsTest_register();
 	matchExperienceTest_register();
 	trainingScheduleTest_register();
 	matchPredictionTest_register();

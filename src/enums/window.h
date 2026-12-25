@@ -15,6 +15,8 @@ enum WindowControl {
 	WindowStatusLabel,
 	WindowIntakeCheckbox,
 	WindowExperienceCheckbox,
+	WindowSonsBox,
+	WindowSonsButton,
 	WindowTalksButton,
 	WindowTalksList,
 	WindowScheduleTeamCombo,
@@ -115,10 +117,11 @@ enum WindowLayout {
 
 enum WindowMessage {
 	WindowTalksDone = WM_APP + 1, // the talks have finished: their text is in window.c's talksText
-	WindowIntakeDone,        // the perfect intake switch has finished: its result is in window.c's
-													 // intakeReply
-	WindowExperienceDone,    // the match experience switch has finished: its result is in window.c's
-													 // experienceReply
+	WindowIntakeDone,     // the perfect intake switch has finished: its result is in window.c's
+												// intakeReply
+	WindowExperienceDone, // the match experience switch has finished: its result is in window.c's
+												// experienceReply
+	WindowSonsDone,       // the sons have been made (or not): the result is in window.c's sonsReply
 	WindowScheduleTeamsDone, // the team list has arrived: it is in window.c's teamsText
 	WindowScheduleCopyDone,  // the copy has finished: its result is in window.c's copyReply
 	WindowPredictDone,       // the prediction has finished: its result is in window.c's predictReply
