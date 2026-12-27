@@ -3,6 +3,7 @@
 
 #include "dll/memory.h"
 
+#include <string.h>
 #include <windows.h>
 
 
@@ -18,4 +19,10 @@ bool memory_readPointer(const void *base, const ptrdiff_t offset, uint8_t **out)
 
 bool memory_readU32(const void *base, const ptrdiff_t offset, uint32_t *out) {
 	return base && memory_read((const uint8_t *)base + offset, out, sizeof *out);
+}
+
+uint8_t *memory_getPointer(const uint8_t *base, const ptrdiff_t offset) {
+	uint8_t *pointer = NULL;
+	memcpy(&pointer, base + offset, sizeof pointer);
+	return pointer;
 }

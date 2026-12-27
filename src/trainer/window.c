@@ -103,6 +103,7 @@ static void showPoll(HWND window);
 static void showFutures(HWND window, const char *list);
 static void showDetails(HWND window);
 static void nameSelectedShout(HWND window);
+static bool isTalk(LPARAM data);
 static void endSearching(HWND window);
 static void startApply(HWND window);
 static DWORD WINAPI runApply(LPVOID parameter);
@@ -263,7 +264,7 @@ static LRESULT handleNotification(HWND window, const NMHDR *header) {
 			return CDRF_NOTIFYITEMDRAW;
 		}
 		if (draw->nmcd.dwDrawStage == CDDS_ITEMPREPAINT && !draw->nmcd.lItemlParam) {
-			draw->clrText = ColourMuted; // the No shout row
+			draw->clrText = ColourMuted; // the No shout or No talk row
 		}
 	}
 	return CDRF_DODEFAULT;
@@ -596,7 +597,7 @@ static void showSearchStarted(HWND window) {
 		nameSelectedShout(window);
 		showDetails(window);
 		searching = SetTimer(window, WindowSearchTimer, WindowSearchPollMs, NULL) != 0;
-		SetDlgItemTextW(window, WindowSearchButton, searching ? L"Stop search" : L"Search shouts");
+		SetDlgItemTextW(window, WindowSearchButton, searching ? L"Stop search" : L"Search");
 	}
 	EnableWindow(GetDlgItem(window, WindowSearchButton), TRUE);
 }
@@ -755,19 +756,33 @@ static void showDetails(HWND window) {
 	SendMessageW(details, WM_SETREDRAW, TRUE, 0);
 }
 
-// Names the selected future's shout and time on the apply button.
+// Names the selected future's shout and time on the apply button. A talk is for the user to give in
+// the game, so it is spelled out above the list instead.
 static void nameSelectedShout(HWND window) {
 	HWND futures = GetDlgItem(window, WindowFuturesList);
 	const int selected = table_getSelected(futures);
+	const LPARAM data = selected < 0 ? 0 : table_getData(futures, selected);
 	wchar_t label[WindowButtonTextLength] = L"Apply shout";
-	if (selected >= 0 && table_getData(futures, selected)) {
-		wchar_t shout[WindowButtonTextLength / 2] = L"";
+	if (data) {
+		wchar_t what[TalkTextLength] = L"";
 		wchar_t time[WindowButtonTextLength / 4] = L"";
-		ListView_GetItemText(futures, selected, 0, shout, WindowButtonTextLength / 2);
+		ListView_GetItemText(futures, selected, 0, what, TalkTextLength);
 		ListView_GetItemText(futures, selected, 1, time, WindowButtonTextLength / 4);
-		(void)swprintf(label, WindowButtonTextLength, L"Apply %ls at %ls", shout, time);
+		if (isTalk(data)) {
+			wchar_t talk[WindowTalkTextLength];
+			(void)swprintf(talk, WindowTalkTextLength, L"Say to the whole team at %ls: %ls", time, what);
+			SetDlgItemTextW(window, WindowPredictionLabel, talk);
+			(void)swprintf(label, WindowButtonTextLength, L"Give this talk in the game");
+		} else {
+			(void)swprintf(label, WindowButtonTextLength, L"Apply %ls at %ls", what, time);
+		}
 	}
 	SetDlgItemTextW(window, WindowApplyButton, label);
+}
+
+// Whether a futures list item's data is a team talk's.
+static bool isTalk(const LPARAM data) {
+	return (uint32_t)((uint64_t)data >> WindowFutureShoutShift) >= TalkFirstId;
 }
 
 static void endSearching(HWND window) {
@@ -776,7 +791,7 @@ static void endSearching(HWND window) {
 		searching = false;
 	}
 	stopRequested = false;
-	SetDlgItemTextW(window, WindowSearchButton, L"Search shouts");
+	SetDlgItemTextW(window, WindowSearchButton, L"Search");
 	EnableWindow(GetDlgItem(window, WindowSearchButton), TRUE);
 }
 
@@ -785,6 +800,10 @@ static void startApply(HWND window) {
 	HWND futures = GetDlgItem(window, WindowFuturesList);
 	const int selected = table_getSelected(futures);
 	const LPARAM data = selected < 0 ? 0 : table_getData(futures, selected);
+	if (isTalk(data)) {
+		layout_setStatus(window, L"Give this talk yourself, on the game's team talk screen");
+		return;
+	}
 	applyShout = (uint32_t)((uint64_t)data >> WindowFutureShoutShift);
 	applyTick = (uint32_t)((uint64_t)data & WindowFutureTickMask);
 	if (!applyShout) {

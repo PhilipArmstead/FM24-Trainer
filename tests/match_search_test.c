@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "common/match_search.h"
+#include "common/match_talk.h"
 #include "dll/match.h"
 #include "enums/game.h"
 #include "enums/match.h"
@@ -154,7 +155,41 @@ TEST(search_tells_the_first_half_from_the_match_flags) {
 	}
 }
 
+TEST(search_words_talks_on_one_line) {
+	char text[TalkTextLength];
+	const char statement[] = "Good luck\r\nout there.IGNORED";
+	matchTalk_formatText(25, statement, strlen("Good luck\r\nout there."), text, sizeof text);
+	ASSERT_BOOL_EQ(strcmp(text, "Hands on hips, \"Good luck  out there.\"") == 0, true);
+	for (int i = 0; i < TalkGestureCount; ++i) {
+		matchTalk_formatText(matchTalkGestures[i], "", 0, text, sizeof text);
+		ASSERT_BOOL_EQ(text[0] != '?', true);
+	}
+}
+
+// Decides whether the side has already answered the team talk.
+TEST(search_finds_a_sides_change_from_a_tick_on) {
+	static uint8_t match[MatchChanges + 2 * sizeof(uint8_t *)];
+	uint8_t change[TeamTalkSize] = {0};
+	const uint8_t *list[2] = {NULL, change};
+	const uint8_t *const *ends[2] = {list, list + 2};
+	const int32_t tick = 11544;
+	const int32_t never = MatchNoTick;
+	ASSERT_BOOL_EQ(match_hasChange(match, 1, 0), false);
+	memcpy(match + MatchChanges, ends, sizeof ends);
+	memcpy(change + ChangeTick, &tick, sizeof tick);
+	change[ChangeSide] = 1;
+	ASSERT_BOOL_EQ(match_hasChange(match, 1, 11544), true);
+	ASSERT_BOOL_EQ(match_hasChange(match, 1, 11545), false);
+	ASSERT_BOOL_EQ(match_hasChange(match, 0, 0), false);
+	memcpy(change + ChangeTick, &never, sizeof never); // the marker sent with each talk
+	ASSERT_BOOL_EQ(match_hasChange(match, 1, 0), false);
+}
+
 void matchSearchTest_register(void) {
+	test_run("search words talks on one line", test_search_words_talks_on_one_line);
+	test_run(
+		"search finds a side's change from a tick on", test_search_finds_a_sides_change_from_a_tick_on
+	);
 	test_run(
 		"search judges each goal from the shout on", test_search_judges_each_goal_from_the_shout_on
 	);

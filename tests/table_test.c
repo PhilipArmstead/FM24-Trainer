@@ -42,6 +42,19 @@ TEST(table_splits_futures) {
 	splitFuture(
 		&none, (const char *[]){"No shout", "", "2-1", "0-1", "0-0", "1-0 (meets the goals)"}
 	);
+	const MatchFuture talk = {
+		.shout = TalkFirstId + 3,
+		.talk = "Point finger, \"Look at me: we are better at this, yellow cards or not!\"",
+		.ending = future.ending,
+	};
+	splitFuture(&talk, (const char *[]){talk.talk, "kick-off", "2-1", "0-1", "0-0", "1-0"});
+	const MatchFuture late = {
+		.shout = talk.shout, .tick = 11544, .talk = talk.talk, .ending = future.ending};
+	splitFuture(&late, (const char *[]){talk.talk, "half-time", "2-1", "0-1", "0-0", "1-0"});
+	const MatchFuture noTalk = {.talk = "No talk", .ending = future.ending};
+	splitFuture(
+		&noTalk, (const char *[]){"No talk", "", "2-1", "0-1", "0-0", "1-0 (meets the goals)"}
+	);
 	char malformed[] = "Demand More at 61:30: 2-1, yellow cards 0-1";
 	const char *cells[TableFutureColumns];
 	ASSERT_BOOL_EQ(table_splitFuture(malformed, cells), false);

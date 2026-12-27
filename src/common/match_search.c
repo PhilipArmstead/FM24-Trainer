@@ -116,7 +116,14 @@ void matchSearch_formatFuture(
 	const MatchSide *home = &future->ending.home;
 	const MatchSide *away = &future->ending.away;
 	char what[MatchSearchLineLength];
-	if (future->shout) {
+	if (!future->shout) {
+		(void)snprintf(what, sizeof what, "%s", future->talk ? future->talk : "No shout");
+	} else if (future->talk) {
+		// Its last " at " and the line's last ": " are the time's and the score's (table_splitFuture).
+		(void)snprintf(
+			what, sizeof what, "%s at %s", future->talk, future->tick ? "half-time" : "kick-off"
+		);
+	} else {
 		(void)snprintf(
 			what,
 			sizeof what,
@@ -125,8 +132,6 @@ void matchSearch_formatFuture(
 			(unsigned)(future->tick / MatchTicksPerMinute),
 			(unsigned)(future->tick / (MatchTicksPerMinute / 60) % 60)
 		);
-	} else {
-		(void)snprintf(what, sizeof what, "No shout");
 	}
 	(void)snprintf(
 		out,

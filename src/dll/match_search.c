@@ -14,7 +14,9 @@
 #include "dll/match_pause.h"
 #include "dll/match_record.h"
 #include "dll/match_shout.h"
+#include "dll/match_talk.h"
 #include "dll/parallel.h"
+#include "enums/game.h"
 #include "enums/match.h"
 
 #include <stdio.h>
@@ -25,7 +27,7 @@
 
 typedef enum SearchState {
 	SearchIdle,
-	SearchPreparing, // replaying to the first time and playing the no-shout ending
+	SearchPreparing, // replaying to the first time and playing the no-shout (or no-talk) ending
 	SearchRunning,
 	SearchDone,
 	SearchTooLate, // no time left before half-time
@@ -40,13 +42,15 @@ static uint64_t generation;
 static uint32_t standsAt; // where the live match stands, at most firstTick
 static uint32_t firstTick;
 static MatchNames names; // the squads'
-static uint8_t *paused;  // the match at firstTick (not yet played), the thread's to delete
+static bool talking;     // the futures are `talks`', all at firstTick, rather than shouts'
+static MatchTalks talks;
+static uint8_t *paused; // the match at firstTick (not yet played), the thread's to delete
 
 // Written by the search thread, read by polls: under `lock`.
 static SRWLOCK lock = SRWLOCK_INIT;
 static SearchState state;
 static MatchPrediction atFirst;  // the match at firstTick
-static MatchPrediction baseline; // the no-shout ending
+static MatchPrediction baseline; // the no-shout (or no-talk) ending
 static MatchDetails baselineDetails;
 static bool firstHalf; // futures end at half-time; the search thread's to set
 static size_t tickCount;
@@ -59,11 +63,13 @@ static HANDLE thread;
 static volatile long cancelled;
 static volatile long tried;
 
+static uint8_t *copyMatch(const MatchLive *live, uint32_t *latest, char *out, size_t size);
+static uint8_t *loadKickOff(void);
 static void loadNames(const uint8_t *match);
 static DWORD WINAPI runSearch(LPVOID parameter);
 static void tryTick(void *context, size_t index);
-static bool
-tryShout(const uint8_t *atTick, const MatchPrediction *before, uint32_t code, uint32_t tick);
+static void tryTalk(void *context, size_t index);
+static bool playFuture(uint8_t *match, bool added, MatchFuture future);
 static void playOut(uint8_t *match);
 static void setState(SearchState next);
 static void endThread(void);
@@ -79,42 +85,46 @@ bool matchSearch_start(char *out, const size_t size) {
 		return false;
 	}
 	endThread();
-	uint32_t runUntil = 0;
-	bool isPaused = false;
-	if (!matchShout_readLive(&runUntil, &isPaused)) {
+	MatchLive live = {0};
+	if (!matchShout_readLive(&live)) {
 		(void)snprintf(out, size, "error: no watched match is in progress");
 		return false;
 	}
-	if (!isPaused) {
+	if (!live.paused) {
 		(void)snprintf(out, size, "error: pause the match first");
 		return false;
 	}
-	uint8_t *match = NULL;
-	MatchPrediction info = {0};
-	uint64_t built = 0;
-	switch (matchPause_copy(&match, &info, &built)) {
-		case MatchPauseOk: break;
-		case MatchPauseNoRecord:
-			(void)snprintf(out, size, "error: no watched match recorded yet");
-			return false;
-		case MatchPauseNotLoaded:
-			(void)snprintf(out, size, "error: the match record does not load; see the log");
-			return false;
-		case MatchPauseTimedOut:
-			(void)snprintf(out, size, "error: the replay up to the latest change took too long");
-			return false;
-	}
-	side = match_findHumanSide(match);
-	if (side < 0) {
-		match_delete(match);
-		(void)snprintf(out, size, "error: no single human side in this match");
+	uint32_t latest = 0;
+	uint8_t *match = copyMatch(&live, &latest, out, size);
+	if (!match) {
 		return false;
 	}
-	const uint32_t latest = info.recordTick == (uint32_t)MatchNoTick ? 0 : info.recordTick;
-	generation = built;
-	const uint32_t earliest = runUntil + ShoutLeadTicks;
-	standsAt = runUntil > latest ? runUntil : latest + 1;
-	firstTick = earliest > latest ? earliest : latest + 1;
+	talking = false;
+	// The talk is due until the change it makes goes in.
+	if ((live.stopKind == ClientStopKickOff || live.stopKind == ClientStopHalfTime) &&
+			latest <= live.stopTick && !match_hasChange(match, side, live.stopTick)) {
+		freeze_hold();
+		match_run(match, (int32_t)live.stopTick);
+		freeze_release();
+		talking = matchTalk_isDue(match);
+	}
+	if (talking) {
+		standsAt = live.stopTick;
+		firstTick = live.stopTick;
+		if (!matchTalk_list(match, side, &talks)) {
+			match_delete(match);
+			AcquireSRWLockExclusive(&lock);
+			state = SearchIdle;
+			foundCount = 0; // the last search's futures may point at the talks just overwritten
+			ReleaseSRWLockExclusive(&lock);
+			(void)snprintf(out, size, "error: cannot list the team talks; see the log");
+			return false;
+		}
+	} else {
+		const uint32_t earliest = live.runUntil + ShoutLeadTicks;
+		standsAt = live.runUntil > latest ? live.runUntil : latest + 1;
+		firstTick = earliest > latest ? earliest : latest + 1;
+	}
 	loadNames(match);
 	paused = match;
 	cancelled = 0;
@@ -141,6 +151,59 @@ bool matchSearch_start(char *out, const size_t size) {
 	return true;
 }
 
+// The live match at its latest change, for the caller to delete, with that change's tick (0 if
+// none); sets `side` and `generation`. NULL with the reason in `out`.
+static uint8_t *copyMatch(const MatchLive *live, uint32_t *latest, char *out, const size_t size) {
+	uint8_t *match = NULL;
+	if (live->stopKind == ClientStopKickOff && !live->stopTick) {
+		// No change has been applied to record yet, or the record is the last match's.
+		generation = matchRecord_getGeneration();
+		match = loadKickOff();
+	}
+	if (!match) {
+		MatchPrediction info = {0};
+		switch (matchPause_copy(&match, &info, &generation)) {
+			case MatchPauseOk: break;
+			case MatchPauseNoRecord:
+				(void)snprintf(out, size, "error: no watched match recorded yet");
+				return NULL;
+			case MatchPauseNotLoaded:
+				(void)snprintf(out, size, "error: the match record does not load; see the log");
+				return NULL;
+			case MatchPauseTimedOut:
+				(void)snprintf(out, size, "error: the replay up to the latest change took too long");
+				return NULL;
+		}
+		*latest = info.recordTick == (uint32_t)MatchNoTick ? 0 : info.recordTick;
+	}
+	side = match_findHumanSide(match);
+	if (side < 0) {
+		match_delete(match);
+		(void)snprintf(out, size, "error: no single human side in this match");
+		return NULL;
+	}
+	return match;
+}
+
+// The match at its kick-off, before the human side's talk; NULL once that has been applied.
+static uint8_t *loadKickOff(void) {
+	ByteBuffer bytes = {0};
+	if (!matchShout_copySessionBytes(&bytes)) {
+		return NULL;
+	}
+	game_initThread();
+	freeze_hold();
+	uint8_t *match = match_load(&bytes);
+	const int human = match ? match_findHumanSide(match) : -1;
+	if (human >= 0 && match_hasChange(match, human, 0)) {
+		match_delete(match);
+		match = NULL;
+	}
+	freeze_release();
+	buffer_free(&bytes);
+	return match;
+}
+
 void matchSearch_poll(const uint32_t goals, char *out, const size_t size, ByteBuffer *list) {
 	buffer_clear(list);
 	AcquireSRWLockExclusive(&lock);
@@ -152,7 +215,8 @@ void matchSearch_poll(const uint32_t goals, char *out, const size_t size, ByteBu
 	const size_t count = matchSearch_selectFutures(goals, side, &baseline, found, foundCount, listed);
 	if (state != SearchIdle && state != SearchPreparing && state != SearchTooLate &&
 			state != SearchFailed) {
-		const MatchFuture none = {.ending = baseline, .details = baselineDetails};
+		const MatchFuture none = {
+			.talk = talking ? "No talk" : NULL, .ending = baseline, .details = baselineDetails};
 		appendFuture(list, &none, matchSearch_meetsGoals(goals, side, &atFirst, &baseline, &baseline));
 	}
 	for (size_t i = 0; i < count && i < MatchSearchMaxShown; ++i) {
@@ -160,7 +224,7 @@ void matchSearch_poll(const uint32_t goals, char *out, const size_t size, ByteBu
 	}
 	char from[MatchSearchTimeLength];
 	formatTime(firstTick, from, sizeof from);
-	const unsigned total = (unsigned)(tickCount * ShoutCount);
+	const unsigned total = (unsigned)(talking ? talks.count : tickCount * ShoutCount);
 	const char *until = firstHalf ? " to half-time" : "";
 	switch (state) {
 		case SearchIdle: (void)snprintf(out, size, "ok: no search yet"); break;
@@ -260,6 +324,10 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	AcquireSRWLockExclusive(&lock);
 	firstHalf = toHalfTime;
 	ReleaseSRWLockExclusive(&lock);
+	if (rest && talking && !matchTalk_add(rest, &talks, NULL)) {
+		match_delete(rest);
+		rest = NULL;
+	}
 	if (rest) {
 		playOut(rest);
 		match_read(rest, &ending);
@@ -273,15 +341,18 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	atFirst = first;
 	baseline = ending;
 	baselineDetails = endingDetails;
-	tickCount = rest ? matchSearch_orderTicks(firstTick, last, ticks, MatchSearchMaxTicks) : 0;
+	tickCount =
+		rest && !talking ? matchSearch_orderTicks(firstTick, last, ticks, MatchSearchMaxTicks) : 0;
 	if (state == SearchPreparing) {
-		state = !rest ? SearchFailed : toHalfTime && !tickCount ? SearchTooLate : SearchRunning;
+		state = !rest                                  ? SearchFailed
+						: toHalfTime && !talking && !tickCount ? SearchTooLate
+																									 : SearchRunning;
 	}
-	const size_t count = tickCount;
+	const size_t count = talking ? talks.count : tickCount;
 	ReleaseSRWLockExclusive(&lock);
 	if (!rest) {
-		log_message("search: cannot copy the paused match");
-	} else if (!parallel_run(tryTick, NULL, count)) {
+		log_message("search: cannot play the match as it stands");
+	} else if (!parallel_run(talking ? tryTalk : tryTick, NULL, count)) {
 		cancelled = 1;
 	}
 	AcquireSRWLockExclusive(&lock);
@@ -316,7 +387,12 @@ static void tryTick(void *context, const size_t index) {
 		return;
 	}
 	for (unsigned i = 0; i < ShoutCount && !cancelled; ++i) {
-		if (tryShout(atTick, &before, (uint32_t)ShoutEncourage << i, tick)) {
+		const uint32_t code = (uint32_t)ShoutEncourage << i;
+		freeze_hold();
+		uint8_t *copy = match_copy(atTick);
+		const bool added = copy && matchShout_add(copy, side, code, tick);
+		const MatchFuture future = {.shout = code, .tick = tick, .atShout = before};
+		if (playFuture(copy, added, future)) {
 			InterlockedIncrement(&tried);
 		}
 	}
@@ -325,39 +401,46 @@ static void tryTick(void *context, const size_t index) {
 	freeze_release();
 }
 
-static bool tryShout(
-	const uint8_t *atTick,
-	const MatchPrediction *before,
-	const uint32_t code,
-	const uint32_t tick
-) {
-	freeze_hold();
-	uint8_t *copy = match_copy(atTick);
-	const bool ok = copy && matchShout_add(copy, side, code, tick);
-	MatchPrediction ending = {0};
-	MatchDetails details = {0};
-	if (ok) {
-		playOut(copy);
-		match_read(copy, &ending);
-		match_readDetails(copy, &details);
+// Gives the talk in a copy of the paused match.
+static void tryTalk(void *context, const size_t index) {
+	(void)context;
+	if (cancelled) {
+		return;
 	}
-	if (copy) {
-		match_delete(copy);
+	const MatchTalk *talk = &talks.talks[index];
+	freeze_hold();
+	uint8_t *copy = match_copy(paused);
+	const bool added = copy && matchTalk_add(copy, &talks, talk);
+	const MatchFuture future = {
+		.shout = TalkFirstId + (uint32_t)index,
+		.tick = firstTick,
+		.talk = talk->text,
+		.atShout = atFirst,
+	};
+	if (playFuture(copy, added, future)) {
+		InterlockedIncrement(&tried);
+	}
+}
+
+// Plays `match` (NULL if it could not be copied) out if its shout or talk was `added`, keeps the
+// ending in `future`, and deletes it. Ends the caller's freeze_hold.
+static bool playFuture(uint8_t *match, const bool added, MatchFuture future) {
+	if (added) {
+		playOut(match);
+		match_read(match, &future.ending);
+		match_readDetails(match, &future.details);
+		future.goalDifference = matchSearch_getGoalDifference(&future.ending, side);
+	}
+	if (match) {
+		match_delete(match);
 	}
 	freeze_release();
-	if (!ok) {
+	if (!added) {
 		return false;
 	}
 	AcquireSRWLockExclusive(&lock);
 	if (foundCount < sizeof found / sizeof *found) {
-		found[foundCount++] = (MatchFuture){
-			.shout = code,
-			.tick = tick,
-			.goalDifference = matchSearch_getGoalDifference(&ending, side),
-			.atShout = *before,
-			.ending = ending,
-			.details = details,
-		};
+		found[foundCount++] = future;
 	}
 	ReleaseSRWLockExclusive(&lock);
 	return true;
@@ -398,6 +481,10 @@ static void appendFuture(ByteBuffer *list, const MatchFuture *future, const bool
 }
 
 static void formatTime(const uint32_t tick, char *out, const size_t size) {
+	if (talking) {
+		(void)snprintf(out, size, "%s", tick ? "half-time" : "kick-off");
+		return;
+	}
 	(void)snprintf(
 		out,
 		size,

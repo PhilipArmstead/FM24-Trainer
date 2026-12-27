@@ -48,20 +48,26 @@ static const wchar_t helpText[] =
 	L"else changes: the score, cards and players injured off for each side. The trainer records a "
 	L"match once its DLL is loaded, so use any button before kick-off (or the match is recorded "
 	L"from its next change). A replay takes a few seconds.\r\n\r\n"
-	L"SEARCH SHOUTS\r\n"
-	L"Pause the match and click Search shouts. The trainer tries each of the eight "
+	L"SEARCH\r\n"
+	L"Pause the match and click Search. In play, the trainer tries each of the eight "
 	L"team shouts at every later time (16 minutes apart first, then finer, down to 15 seconds), "
 	L"plays each to the end, and lists the best 200 futures meeting every ticked goal, best result "
 	L"first, under a No shout row with the ending as things stand. Tick or untick a goal at any "
 	L"time to filter the list without searching again; with none ticked it lists any future.\r\n"
 	L"In the first half it tries only times before half-time and shows the score, cards and injuries "
 	L"at half-time, as your team talk changes the rest.\r\n"
-	L"Better result: a better goal difference than with no shout.\r\n"
-	L"No injuries, No cards: none for your side after the shout.\r\n"
+	L"On the team talk screen, before kick-off or at half-time, it tries every gesture and statement "
+	L"the game offers for the whole team instead, under a No talk row: before kick-off up to "
+	L"half-time, at half-time to the end. Pick a row to read the talk above the list, then give it "
+	L"yourself on the game's screen, to the whole team (Room), with exactly that gesture and "
+	L"statement. Statements with the same effect are listed once. Any other change you make on that "
+	L"screen (tactics, players, single talks) changes the match.\r\n"
+	L"Better result: a better goal difference than with no shout or talk.\r\n"
+	L"No injuries, No cards: none for your side after the shout or talk.\r\n"
 	L"Opposition injury: at least one opposition player goes off injured after it.\r\n"
 	L"Pick a row to see that match's statistics, goals, assists, cards and injuries beside the "
 	L"list.\r\n"
-	L"Pick a future and click Apply (the match still paused): the trainer gives that shout at that "
+	L"Pick a shout and click Apply (the match still paused): the trainer gives that shout at that "
 	L"exact time. A change made after the search started (yours or the AI's) makes the list stale.";
 
 #define BUTTON_STYLE (BS_OWNERDRAW | WS_TABSTOP)
@@ -281,7 +287,7 @@ static const WindowControlSpec controls[] = {
 	{WindowLabel,
 		WindowPageMatch,
 		L"STATIC",
-		L"Pause the match before searching.",
+		L"Pause the match before searching. Before kick-off and at half-time, Search tries team talks.",
 		LABEL_STYLE,
 		WindowFontText,
 		WindowLookMuted,
@@ -329,7 +335,7 @@ static const WindowControlSpec controls[] = {
 	{WindowSearchButton,
 		WindowPageMatch,
 		L"BUTTON",
-		L"Search shouts",
+		L"Search",
 		BUTTON_STYLE,
 		WindowFontText,
 		WindowLookPlain,
@@ -411,11 +417,11 @@ static const WindowColumn talkColumns[TableTalkColumns] = {
 	{L"Held", 0},
 };
 static const WindowColumn futureColumns[TableFutureColumns] = {
-	{L"Shout", 22},
+	{L"Shout or talk", 30},
 	{L"Time", 12},
-	{L"Score", 12},
-	{L"Yellows", 14},
-	{L"Reds", 12},
+	{L"Score", 9},
+	{L"Yellows", 12},
+	{L"Reds", 9},
 	{L"Injured off", 0},
 };
 

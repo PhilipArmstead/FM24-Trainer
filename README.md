@@ -108,8 +108,8 @@ of the match. The recording starts when the trainer's DLL is
 loaded, so click any button before kick-off; otherwise the match is recorded
 from its next change.
 
-To find a shout that changes the ending, pause the match and click
-**Search shouts**. The trainer tries each of the eight team shouts at
+To find a shout that changes the ending, pause the match in play and click
+**Search**. The trainer tries each of the eight team shouts at
 every later time from a match minute ahead (16 minutes apart first, then ever
 finer, down to 15 seconds), plays each future to the end on all but one of your
 processor's threads, and lists the best 200 futures that meet every ticked goal,
@@ -117,8 +117,9 @@ best result first, under a "No shout" row with the ending as things stand. Tick
 or untick a goal at any time, during the search or after it, to filter the list
 without searching again; with none ticked it lists any future:
 
-- **Better result**: a better goal difference than with no shout.
-- **No injuries**, **No cards**: none for your side after the shout.
+- **Better result**: a better goal difference than with no shout or talk.
+- **No injuries**, **No cards**: none for your side after the shout or
+  talk.
 - **Opposition injury**: at least one opposition player goes off injured after
   the shout.
 
@@ -128,12 +129,24 @@ score, cards and injuries: your team talk changes everything after it. If no
 time is left before half-time, the trainer says so; search again in the second
 half.
 
+To choose a team talk, click **Search** while the game shows its team talk
+screen, before kick-off or at half-time. The trainer tries every gesture and
+statement the game offers there for the whole team, and lists them the same way
+under a "No talk" row. Talks before kick-off are played to half-time (your
+half-time talk changes the rest), those at half-time to the end. Pick a row to
+read its talk in full above the list, then give it yourself on the game's
+screen, to the whole team (**Room**) and with exactly that gesture and statement.
+Statements with the same effect are listed once, under the first of them. Any
+other change made with the talk (tactics, substitutions, talks to single
+players, your assistant's changes) leads to a different match, so make those
+at another time.
+
 Pick a row (the "No shout" one too) to see that match beside the list, as the
 game's match screen would show it: shots, xG, corners, fouls, cards, passes and
 possession, then the goals, assists, cards and injuries with their minutes,
 those already played included.
 
-Pick a future and click **Apply** (the button names the shout and its time)
+Pick a shout and click **Apply** (the button names the shout and its time)
 while the match is still paused: the trainer gives that shout at that exact time
 once you resume. Applying another before then replaces it. A change made after
 the search started (yours or the AI's) makes the list stale; search again. Turn

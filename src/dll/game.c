@@ -60,6 +60,52 @@ static const Signature signatures[] = {
 		"queue_changes",
 		"\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53\x48\x83\xEC\x48"
 	),
+	SIGNATURE(
+		RvaTeamContext,
+		"team_context",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53\x48\x83\xEC\x48"
+	),
+	SIGNATURE(
+		RvaTeamStanding,
+		"team_standing",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53\x48\x83\xEC\x28"
+	),
+	SIGNATURE(
+		RvaPlayerContext,
+		"player_context",
+		"\x41\x57\x41\x56\x41\x54\x56\x57\x53\x48\x83\xEC\x38"
+	),
+	SIGNATURE_THUNK(RvaMinutesPlayed, "minutes_played", "\x4C\x8B\x89\xE0\x16\x00\x00\x4D\x85"),
+	SIGNATURE(
+		RvaTeamTalkOffered,
+		"team_talk_offered",
+		"\x41\x57\x41\x56\x56\x57\x55\x53\x4C\x8B\x0A"
+	),
+	SIGNATURE(RvaTeamTalkStatements, "team_talk_statements", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
+	SIGNATURE(
+		RvaTeamTalkCodeGestures,
+		"team_talk_code_gestures",
+		"\x48\x89\xC8\xC7\x01\x01\x00\x00\x00"
+	),
+	SIGNATURE(
+		RvaTeamTalkStatementGestures,
+		"team_talk_statement_gestures",
+		"\x56\x48\x83\xEC\x20\x48\x89\xCE\xC7"
+	),
+	SIGNATURE(RvaTeamTalkText, "team_talk_text", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
+	SIGNATURE(RvaReferee, "referee", "\x56\x48\x83\xEC\x20\x48\x89\xCE\x48"),
+	SIGNATURE(RvaStringRelease, "string_release", "\x48\x8B\x09\x48\x85\xC9\x74\x0F\xF0"),
+	SIGNATURE(RvaTeamTalkCreate, "team_talk_create", "\x56\x48\x83\xEC\x40\x48\x89\xCE\xC7"),
+	SIGNATURE(
+		RvaTeamTalkEntryCreate,
+		"team_talk_entry_create",
+		"\x56\x48\x83\xEC\x40\x8B\x05\xF5\x14"
+	),
+	SIGNATURE(
+		RvaTeamTalkEntryAppend,
+		"team_talk_entry_append",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56"
+	),
 };
 
 static uint8_t *base;

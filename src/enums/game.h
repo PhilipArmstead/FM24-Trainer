@@ -94,6 +94,26 @@ enum GameFunction {
 	// (match, {start, end, capacity} of changes, tick, side or -1): clones each change to apply at
 	// `tick`, first deleting that side's changes at or after it (GAME_MATCH__queue_tactic_changes)
 	RvaQueueChanges = 0x1ACC2D0,
+	// The team talks the game's talk panel offers (sub_140250400, sub_140721740) and the change it
+	// sends for the one given (sub_14025CCC0).
+	RvaTeamContext = 0x1AA3070,   // (match, team, 0): the situation's flags, 0 before it is prepared
+	RvaTeamStanding = 0x1AC9190,  // (match, team): more of them
+	RvaPlayerContext = 0x1ACDD50, // (match, player): the same for one player
+	RvaMinutesPlayed = 0x1B4ACD0, // jmp thunk: (player)
+	RvaTeamTalkOffered = 0x1A25480, // (code, TeamTalkContext, 16 zero bytes): whether a code fits
+	// (code, context, 1, 4, vector<i32>): the code's statements to offer now; it returns what (0,
+	// context, 1, 5, NULL) does if there are none
+	RvaTeamTalkStatements = 0x38232F0,
+	RvaTeamTalkCodeGestures = 0x1A3B2A0,      // (u32 out, code): a bit set for each barred gesture
+	RvaTeamTalkStatementGestures = 0x1A312A0, // (u32 out, statement, u32 *): the same
+	// (statement, string out, 0, 0, 1, TEAM, the other TEAM, a player's person, the manager's person,
+	// the referee or NULL, the match team's TeamTalkHistory, context)
+	RvaTeamTalkText = 0x37FE7F0,
+	RvaReferee = 0x1E4DB50,             // (the match result's ResultFixture)
+	RvaStringRelease = 0x192E8A0,       // (string)
+	RvaTeamTalkCreate = 0x1C32FA0,      // TEAM_TALK_AS_TACTIC_CHANGE ctor (change)
+	RvaTeamTalkEntryCreate = 0x1A23650, // a new PLAYER_TEAM_TALK_ENTRY, its bytes unset
+	RvaTeamTalkEntryAppend = 0x1A23D80, // (change + TeamTalkObject, entry)
 };
 
 // Game data.
@@ -218,6 +238,7 @@ enum MatchLayout {
 	MatchChanges = 1872,  // vector<TACTIC_CHANGE *>: {start, end}
 	ChangeTick = 8,       // i32: the tick it applies at, -1 for none
 	MatchResult = 2352,   // the match's result object
+	ResultFixture = 16,   // pointer
 	ResultIncidents = 32, // vector<MATCH_INCIDENT *>: {start, end}, in the order they happened
 	IncidentMinute = 48,  // u8, as shown
 	IncidentSide = 49,    // u8: the player's, 0 home, 1 away
@@ -257,13 +278,19 @@ enum MatchLayout {
 	// sub_14025D290.
 	SessionManagerSessions = 8, // vector<GAME_MATCH_SESSION *>: {start, end}
 	SessionClients = 40,        // vector<GAME_MATCH_CLIENT *>: {start, end}; the viewer's is first
-	SessionMatch = 64,          // GAME_MATCH *: the session's own copy, at kick-off's line-up
+	SessionSharedBuffer = 96, // pointer to a StreamSharedBuffer: the last bytes it serialised, which
+														// are the kick-off's until a change is applied
+	SessionMatch = 64,        // GAME_MATCH *: the session's own copy, at kick-off's line-up
 	SessionChanges = 256, // vector<TACTIC_CHANGE *>: {start, end, capacity}, applied at its next stop
 	ChangeMinute = 12,    // u8
 	ChangeType = 13,      // u8
 	ChangeSide = 14,      // i8: 0 home, 1 away
 	// The session's record of its viewer (GAME_MATCH_CLIENT, knowledge base: "FM24 Live Match State
 	// and Interventions").
+	ClientStopTick = 192, // i32: where the viewer last stopped for the session's changes
+	ClientStopKind = 200, // u8: ClientStop*
+	ClientStopHalfTime = 1,
+	ClientStopKickOff = 4,
 	ClientRunUntil = 196, // i32: the tick the viewer may simulate up to, at or just past its clock
 	ClientPauseRequested = 208, // u8: the viewer has the match paused (sub_1412C9F00)
 	ClientPausedOther = 212,    // u8: held for another reason
@@ -279,6 +306,38 @@ enum MatchLayout {
 	TeamPlayerSlots = 26,    // the UI's shout looks at this many
 	PlayerOnPitch = 2736,    // u8: 1 if on the pitch
 	PlayerUid = 80,          // i32: the person's uid
+	// A team talk (TACTIC_CHANGE type 7). The engine never reads the statement: the code, gesture and
+	// period decide the players' reactions (sub_141AEA610).
+	MatchPeriod = 54440, // u8: MatchPeriod*
+	MatchPeriodKickOff = 0,
+	MatchPeriodHalfTime = 1,
+	TeamTalkSize = 128,
+	TeamTalkObject = 16,
+	TeamTalkManager = 112,   // i32: who gives it, his ManagerUid
+	TeamTalkStatement = 116, // i32
+	TeamTalkGesture = 123,   // u8
+	TeamTalkPeriod = 124,    // u8: MatchPeriod
+	ManagerUid = 80,         // i32
+	// PLAYER_TEAM_TALK_ENTRY: one for each player it reaches, in squad order.
+	TalkEntryCode = 0,     // u64: the code | TalkEntryWholeTeam, 0 if nothing was said to him
+	TalkEntryContext = 24, // u64: RvaPlayerContext's
+	TalkEntryPlayer = 32,  // i32: his PlayerUid
+	TalkEntryNoOther = 36, // i32: -1
+	TalkEntryNoStat = 48,  // i32: -1
+	TalkEntryGesture = 53, // u8
+	TalkEntryIndex = 54,   // u8: his place in TeamPlayers
+	TalkEntryRest = 55,    // u8: TalkEntryRestValue
+	TalkEntryRestValue = 127,
+	TalkEntrySize = 56,
+	TalkEntryWholeTeam = 0x8000,
+	TalkMinutesPlayed = 5, // the least a player taken off has played to hear the half-time talk
+	// What a statement's wording needs.
+	TeamTalkHistory = 24,   // in a match team
+	TeamFlags = 56,         // u16
+	TeamDatabaseTeam = 72,  // TEAM *
+	TeamSituation = 232,    // u64
+	MatchPlayerPerson = 40, // the person; at the same place in the manager
+	TeamTalkDate = 536,     // what the panel passes RvaTeamTalkStatementGestures
 };
 
 // fm.exe's per-thread storage.

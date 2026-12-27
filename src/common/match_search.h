@@ -41,8 +41,9 @@ size_t matchSearch_selectFutures(
 size_t matchSearch_orderTicks(uint32_t first, uint32_t last, uint32_t *out, size_t capacity);
 
 // A list line for the trainer: "<shout> <tick> <text>", e.g. "64 14760 Demand More at 61:30: 2-1,
-// yellow cards 0-1, red cards 0-0, injured off 0-1". Shout 0 is the no-shout row, whose text says
-// whether it meets `goals`.
+// yellow cards 0-1, red cards 0-0, injured off 0-1". Shout 0 is the no-shout (or
+// no-talk) row, whose text says whether it meets `goals`; a talk's row reads "<talk> at kick-off:
+// ..." or "<talk> at half-time: ...".
 void matchSearch_formatFuture(const MatchFuture *future, bool meetsGoals, char *out, size_t size);
 
 // Reads a list line's shout and tick and points `text` at the rest; false if it is not one.

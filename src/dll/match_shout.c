@@ -3,6 +3,8 @@
 
 #include "dll/match_shout.h"
 
+#include "common/buffer.h"
+#include "common/match_prediction.h"
 #include "dll/freeze.h"
 #include "dll/game.h"
 #include "dll/log.h"
@@ -13,6 +15,7 @@
 #include "enums/match.h"
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 
@@ -29,26 +32,52 @@ static uint8_t *findSession(void);
 static uint8_t *findClient(const uint8_t *session);
 static uint8_t *
 buildShout(const uint8_t *match, int side, uint32_t code, int32_t clock, unsigned *players);
-static void deleteChange(uint8_t *change);
 static unsigned fillEntries(uint8_t *shout, const uint8_t *team, uint32_t code);
 static bool isQueuedShout(const uint8_t *change);
 static bool replaceQueuedShout(uint8_t *session, uint8_t *shout);
 static bool pushChange(uint8_t *session, uint8_t *change);
-static uint8_t *readPointer(const uint8_t *base, ptrdiff_t offset);
 static int32_t readI32(const uint8_t *base, ptrdiff_t offset);
 static void writeI32(uint8_t *base, ptrdiff_t offset, int32_t value);
 
-bool matchShout_readLive(uint32_t *runUntil, bool *paused) {
+bool matchShout_readLive(MatchLive *out) {
 	const uint8_t *client = findClient(findSession());
-	uint8_t state[ClientPausedOther + 1 - ClientRunUntil];
-	if (!client || !memory_read(client + ClientRunUntil, state, sizeof state)) {
+	uint8_t state[ClientPausedOther + 1 - ClientStopTick];
+	if (!client || !memory_read(client + ClientStopTick, state, sizeof state)) {
 		return false;
 	}
-	int32_t until = 0;
-	memcpy(&until, state, sizeof until);
-	*runUntil = until > 0 ? (uint32_t)until : 0;
-	*paused =
-		state[ClientPauseRequested - ClientRunUntil] || state[ClientPausedOther - ClientRunUntil];
+	const int32_t stopTick = readI32(state, 0);
+	const int32_t runUntil = readI32(state, ClientRunUntil - ClientStopTick);
+	*out = (MatchLive){
+		.stopTick = stopTick > 0 ? (uint32_t)stopTick : 0,
+		.stopKind = state[ClientStopKind - ClientStopTick],
+		.runUntil = runUntil > 0 ? (uint32_t)runUntil : 0,
+		.paused =
+			state[ClientPauseRequested - ClientStopTick] || state[ClientPausedOther - ClientStopTick],
+	};
+	return true;
+}
+
+bool matchShout_copySessionBytes(ByteBuffer *out) {
+	const uint8_t *session = findSession();
+	uint8_t *shared = NULL;
+	uint8_t *begin = NULL;
+	uint32_t size = 0;
+	if (!session || !memory_readPointer(session, SessionSharedBuffer, &shared) ||
+			!memory_readPointer(shared, SharedBegin, &begin) ||
+			!memory_readU32(shared, SharedPosition, &size) || size > MatchRecordMaxBytes) {
+		return false;
+	}
+	uint8_t *bytes = malloc((size_t)size + 1);
+	if (!bytes) {
+		return false;
+	}
+	if (!memory_read(begin, bytes, size) || !matchPrediction_isRecord(bytes, size)) {
+		free(bytes);
+		return false;
+	}
+	bytes[size] = 0;
+	buffer_free(out);
+	*out = (ByteBuffer){bytes, size, (size_t)size + 1};
 	return true;
 }
 
@@ -58,31 +87,27 @@ bool matchShout_add(uint8_t *match, const int side, const uint32_t code, const u
 	if (!shout) {
 		return false;
 	}
-	uint8_t *slot[1] = {shout};
-	uint8_t *changes[3] = {(uint8_t *)slot, (uint8_t *)(slot + 1), (uint8_t *)(slot + 1)};
-	((QueueChangesFn)game_getFunction(RvaQueueChanges))(match, changes, (int32_t)tick, -1);
-	deleteChange(shout); // the match keeps its own clone
+	match_addChange(match, shout, tick);
 	return true;
 }
 
 bool matchShout_queue(const uint32_t code, const uint32_t tick, char *out, const size_t size) {
-	uint32_t runUntil = 0;
-	bool paused = false;
-	if (!matchShout_readLive(&runUntil, &paused)) {
+	MatchLive live = {0};
+	if (!matchShout_readLive(&live)) {
 		(void)snprintf(out, size, "error: no watched match is in progress");
 		return false;
 	}
-	if (!paused) {
+	if (!live.paused) {
 		(void)snprintf(out, size, "error: pause the match first");
 		return false;
 	}
-	if (tick < runUntil + ShoutLeadTicks) {
+	if (tick < live.runUntil + ShoutLeadTicks) {
 		(void)snprintf(
 			out,
 			size,
 			"error: too late: the match has reached %u:%02u",
-			(unsigned)(runUntil / MatchTicksPerMinute),
-			(unsigned)(runUntil / (MatchTicksPerMinute / 60) % 60)
+			(unsigned)(live.runUntil / MatchTicksPerMinute),
+			(unsigned)(live.runUntil / (MatchTicksPerMinute / 60) % 60)
 		);
 		return false;
 	}
@@ -94,7 +119,7 @@ bool matchShout_queue(const uint32_t code, const uint32_t tick, char *out, const
 	}
 	(void)freeze_run(queueShout, &queue);
 	if (!queue.ok) {
-		deleteChange(queue.shout);
+		match_deleteChange(queue.shout);
 		(void)snprintf(out, size, "error: cannot queue the shout; see the log");
 		return false;
 	}
@@ -152,8 +177,8 @@ static uint8_t *buildShoutAt(
 }
 
 void matchShout_stamp(uint8_t *match) {
-	uint8_t **start = (uint8_t **)readPointer(match, MatchChanges);
-	uint8_t **end = (uint8_t **)readPointer(match, MatchChanges + (ptrdiff_t)sizeof start);
+	uint8_t **start = (uint8_t **)memory_getPointer(match, MatchChanges);
+	uint8_t **end = (uint8_t **)memory_getPointer(match, MatchChanges + (ptrdiff_t)sizeof start);
 	int32_t applied = MatchNoTick;
 	for (uint8_t **change = start; change && change < end; ++change) {
 		if (!*change || !isQueuedShout(*change)) {
@@ -264,28 +289,22 @@ static uint8_t *buildShout(
 		return NULL;
 	}
 	((ShoutCreateFn)game_getFunction(RvaShoutCreate))(shout);
-	*players = fillEntries(shout, readPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side), code);
+	*players =
+		fillEntries(shout, memory_getPointer(match, MatchTeamHome + 8 * (ptrdiff_t)side), code);
 	writeI32(shout, ShoutTeamCode, (int32_t)code);
 	writeI32(shout, ShoutClock, clock);
 	shout[ChangeSide] = (uint8_t)side;
 	return shout;
 }
 
-// The change's deleting destructor, vtable slot 0.
-static void deleteChange(uint8_t *change) {
-	MatchDeleteFn destroy = NULL;
-	memcpy(&destroy, readPointer(change, 0), sizeof destroy);
-	destroy(change, 1);
-}
-
 // As the UI's team shout: each player on the pitch gets the code, in the constructor's entries.
 static unsigned fillEntries(uint8_t *shout, const uint8_t *team, const uint32_t code) {
-	uint8_t **entry = (uint8_t **)readPointer(shout, ShoutEntries);
-	uint8_t **end = (uint8_t **)readPointer(shout, ShoutEntries + 8);
+	uint8_t **entry = (uint8_t **)memory_getPointer(shout, ShoutEntries);
+	uint8_t **end = (uint8_t **)memory_getPointer(shout, ShoutEntries + 8);
 	const int listed = team[TeamListedPlayers] <= INT8_MAX ? team[TeamListedPlayers] : 0;
 	unsigned filled = 0;
 	for (int i = 0; i < TeamPlayerSlots && i < listed && entry < end; ++i) {
-		const uint8_t *player = readPointer(team, TeamPlayers + 8 * (ptrdiff_t)i);
+		const uint8_t *player = memory_getPointer(team, TeamPlayers + 8 * (ptrdiff_t)i);
 		if (!player || player[PlayerOnPitch] != 1) {
 			continue;
 		}
@@ -309,11 +328,11 @@ static bool isQueuedShout(const uint8_t *change) {
 // Puts `shout` in place of one still waiting in the session's list, so a second Apply changes the
 // choice rather than giving two shouts; false if none is waiting.
 static bool replaceQueuedShout(uint8_t *session, uint8_t *shout) {
-	uint8_t **end = (uint8_t **)readPointer(session, SessionChanges + 8);
-	for (uint8_t **change = (uint8_t **)readPointer(session, SessionChanges); change < end;
+	uint8_t **end = (uint8_t **)memory_getPointer(session, SessionChanges + 8);
+	for (uint8_t **change = (uint8_t **)memory_getPointer(session, SessionChanges); change < end;
 		++change) {
 		if (*change && isQueuedShout(*change)) {
-			deleteChange(*change);
+			match_deleteChange(*change);
 			*change = shout;
 			return true;
 		}
@@ -329,7 +348,7 @@ static bool pushChange(uint8_t *session, uint8_t *change) {
 		list[1] += sizeof change;
 		return true;
 	}
-	uint8_t *pool = readPointer(game_getAddress(RvaChangePool), 0);
+	uint8_t *pool = memory_getPointer(game_getAddress(RvaChangePool), 0);
 	if (!pool) {
 		return false;
 	}
@@ -350,12 +369,6 @@ static bool pushChange(uint8_t *session, uint8_t *change) {
 	list[1] = block + used + sizeof change;
 	list[2] = block + capacity;
 	return true;
-}
-
-static uint8_t *readPointer(const uint8_t *base, const ptrdiff_t offset) {
-	uint8_t *pointer = NULL;
-	memcpy(&pointer, base + offset, sizeof pointer);
-	return pointer;
 }
 
 static int32_t readI32(const uint8_t *base, const ptrdiff_t offset) {

@@ -60,10 +60,25 @@ enum MatchGoal {
 };
 
 enum MatchSearch {
-	MatchSearchStep = 60,      // ticks between candidate shout times: 15 seconds
-	MatchSearchCoarsest = 64,  // steps between the first pass's times: 16 minutes
-	MatchSearchMaxTicks = 512, // candidate times: over two hours at 15 seconds
-	MatchSearchMaxShown = 200, // futures a poll lists
-	MatchSearchLineLength = 160,
+	MatchSearchStep = 60,        // ticks between candidate shout times: 15 seconds
+	MatchSearchCoarsest = 64,    // steps between the first pass's times: 16 minutes
+	MatchSearchMaxTicks = 512,   // candidate times: over two hours at 15 seconds
+	MatchSearchMaxShown = 200,   // futures a poll lists
+	MatchSearchLineLength = 512, // a team talk's statement is up to about 200 bytes
 	MatchSearchTimeLength = 16,
+};
+
+// Team talks to the whole team.
+enum MatchTalkLimit {
+	TalkCodeCount = 15,   // whole-team codes, each a power of two
+	TalkGestureCount = 9, // none and the panel's eight
+	TalkMaxCount = TalkCodeCount * TalkGestureCount,
+	TalkMaxListeners = 26, // the panel's squad
+	TalkTextLength = 384,
+	// A searched talk's MatchFuture.shout is this plus its place in MatchTalks: clear of the shouts'
+	// codes, and it fits the trainer's list item data.
+	TalkFirstId = 0x1000,
+	// What the game sends when a match goes on without a talk picked.
+	TalkNoneGesture = 4,
+	TalkNoneStatement = 1003,
 };

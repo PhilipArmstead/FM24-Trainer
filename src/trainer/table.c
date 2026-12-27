@@ -29,7 +29,11 @@ bool table_splitFuture(char *text, const char **cells) {
 		": ", ", yellow cards ", ", red cards ", ", injured off "};
 	cells[0] = text;
 	cells[1] = "";
+	// A talk's statement may hold any separator: the last ": " is the score's.
 	char *at = text;
+	for (char *next = strstr(at, separators[0]); next; next = strstr(next + 1, separators[0])) {
+		at = next;
+	}
 	for (size_t i = 0; i < sizeof separators / sizeof separators[0]; ++i) {
 		char *end = strstr(at, separators[i]);
 		if (!end) {
@@ -39,7 +43,10 @@ bool table_splitFuture(char *text, const char **cells) {
 		at = end + strlen(separators[i]);
 		cells[i + 2] = at;
 	}
-	char *time = strstr(text, " at ");
+	char *time = NULL;
+	for (char *next = strstr(text, " at "); next; next = strstr(next + 1, " at ")) {
+		time = next;
+	}
 	if (time) {
 		*time = 0;
 		cells[1] = time + strlen(" at ");

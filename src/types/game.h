@@ -11,6 +11,16 @@
 
 typedef void (*VoidFn)(void);
 
+// What the talk panel picks its statements by.
+typedef struct TeamTalkContext {
+	uint64_t situation;     // RvaTeamContext's
+	uint64_t teamSituation; // TeamSituation
+	uint32_t standing;      // RvaTeamStanding's
+	uint32_t zero1;
+	uint64_t zero2[2];
+	uint64_t teamFlags; // TeamFlags
+} TeamTalkContext;
+
 // The first bytes of a game function, checked before anything calls it.
 typedef struct Signature {
 	const char *name;
@@ -110,3 +120,46 @@ typedef uint8_t *(*ShoutCreateFn)(uint8_t *change);
 typedef uint8_t *(*PoolAllocateFn)(uint8_t *pool, size_t bytes);
 typedef void (*PoolFreeFn)(uint8_t *pool, uint8_t *block, size_t bytes);
 typedef void (*QueueChangesFn)(uint8_t *match, uint8_t **changes, int32_t tick, int8_t side);
+
+// Team talks (RvaTeam*, RvaPlayerContext, RvaMinutesPlayed, RvaReferee, RvaStringRelease).
+typedef uint64_t (*TeamContextFn)(const uint8_t *match, const uint8_t *team, int64_t zero);
+typedef uint32_t (*TeamStandingFn)(const uint8_t *match, const uint8_t *team);
+typedef uint64_t (*PlayerContextFn)(const uint8_t *match, const uint8_t *player);
+typedef int (*MinutesPlayedFn)(const uint8_t *player);
+typedef bool (*TeamTalkOfferedFn)(
+	uint64_t code,
+	const TeamTalkContext *context,
+	const uint64_t *zeros
+);
+typedef int (*TeamTalkStatementsFn)(
+	uint64_t code,
+	const TeamTalkContext *context,
+	int64_t one,
+	int64_t kind,
+	uint8_t **ids
+);
+typedef uint32_t *(*TeamTalkCodeGesturesFn)(uint32_t *barred, uint64_t code);
+typedef uint32_t *(*TeamTalkStatementGesturesFn)(
+	uint32_t *barred,
+	uint32_t statement,
+	const uint32_t *date
+);
+typedef void (*TeamTalkTextFn)(
+	uint32_t statement,
+	uint8_t **string,
+	int64_t zero1,
+	int64_t zero2,
+	int64_t one,
+	const uint8_t *team,
+	const uint8_t *opponent,
+	const uint8_t *person,
+	const uint8_t *managerPerson,
+	const uint8_t *referee,
+	const uint8_t *history,
+	const TeamTalkContext *context
+);
+typedef const uint8_t *(*RefereeFn)(const uint8_t *fixture);
+typedef void (*StringReleaseFn)(uint8_t **string);
+typedef uint8_t *(*TeamTalkCreateFn)(uint8_t *change);
+typedef uint8_t *(*TeamTalkEntryCreateFn)(void);
+typedef void (*TeamTalkEntryAppendFn)(uint8_t *talk, uint8_t *entry);

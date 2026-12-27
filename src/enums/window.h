@@ -113,6 +113,7 @@ enum WindowLayout {
 	WindowTextHeight = -14, // pixels, as CreateFontW takes a character height
 	WindowTitleHeight = -22,
 	WindowButtonTextLength = 64,
+	WindowTalkTextLength = 448, // a talk (TalkTextLength) and who to say it to
 };
 
 enum WindowMessage {

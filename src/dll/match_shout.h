@@ -7,14 +7,20 @@
 // (knowledge base: "FM24 Live Match State and Interventions").
 #pragma once
 
+#include "types/buffer.h"
+#include "types/match.h"
+
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 
-// Reads the session's viewer: the tick it may simulate up to (a shout must come after it) and
-// whether the match is paused; false if no watched match is in progress.
-bool matchShout_readLive(uint32_t *runUntil, bool *paused);
+// Reads where the session's viewer stands; false if no watched match is in progress.
+bool matchShout_readLive(MatchLive *out);
+
+// Replaces `out` with the match bytes the session last serialised: its kick-off, until a change is
+// applied. False if it holds none.
+bool matchShout_copySessionBytes(ByteBuffer *out);
 
 // Builds the human side's team shout `code` (one entry per player on the pitch at `tick` in a
 // replay of the match) and queues it for `tick`, pausing the game's threads; the outcome line goes
