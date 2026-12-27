@@ -594,6 +594,7 @@ static void showSearchStarted(HWND window) {
 	showStatus(window, searchReply);
 	if (client_hasSucceeded(searchReply)) {
 		table_truncate(GetDlgItem(window, WindowFuturesList), 0);
+		buffer_free(&futuresText);
 		nameSelectedShout(window);
 		showDetails(window);
 		searching = SetTimer(window, WindowSearchTimer, WindowSearchPollMs, NULL) != 0;
@@ -675,10 +676,13 @@ static void showPoll(HWND window) {
 	(void)snprintf(line, sizeof line, "%.*s", (int)replyLength, text);
 	showStatus(window, pollTextComplete ? line : "error: out of memory");
 	if (pollTextComplete && client_hasSucceeded(line)) {
+		const bool changed = !table_hasSameList(text, buffer_getString(&futuresText));
 		buffer_free(&futuresText);
 		futuresText = pollText;
 		pollText = (ByteBuffer){0};
-		showFutures(window, buffer_getString(&futuresText) + replyLength);
+		if (changed) {
+			showFutures(window, buffer_getString(&futuresText) + replyLength);
+		}
 	}
 	buffer_free(&pollText);
 	if (searching && strncmp(line, "ok: searching", strlen("ok: searching")) != 0) {

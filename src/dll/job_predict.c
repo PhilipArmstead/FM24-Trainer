@@ -2,6 +2,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "common/match_prediction.h"
+#include "dll/freeze.h"
 #include "dll/game.h"
 #include "dll/job.h"
 #include "dll/match.h"
@@ -37,9 +38,11 @@ void job_predictMatch(const Job *job) {
 			job_writeResult("error: the replay up to the latest change took too long");
 			return;
 	}
+	freeze_hold(); // the replay never blocks in the kernel, so a freeze could not pause this thread
 	match_run(match, MatchNoTick);
 	match_read(match, &prediction);
 	match_delete(match);
+	freeze_release();
 	matchPrediction_formatResult(&prediction, line, sizeof line);
 	job_writeResult("%s", line);
 }

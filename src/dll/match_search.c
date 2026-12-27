@@ -59,6 +59,10 @@ static MatchFuture found[(size_t)MatchSearchMaxTicks * (size_t)ShoutCount];
 static size_t foundCount;
 static const MatchFuture *listed[sizeof found / sizeof *found]; // the last poll's, best first
 
+// The match at the first pass's times (firstTick + index x MatchSearchCheckpointTicks), NULL until
+// played there: later times start from these. Under `lock`; deleted once every worker has ended.
+static uint8_t *checkpoints[MatchSearchMaxCheckpoints];
+
 static HANDLE thread;
 static volatile long cancelled;
 static volatile long tried;
@@ -68,6 +72,8 @@ static uint8_t *loadKickOff(void);
 static void loadNames(const uint8_t *match);
 static DWORD WINAPI runSearch(LPVOID parameter);
 static void tryTick(void *context, size_t index);
+static uint8_t *findCheckpoint(uint32_t tick);
+static bool keepCheckpoint(uint8_t *match, uint32_t tick);
 static void tryTalk(void *context, size_t index);
 static bool playFuture(uint8_t *match, bool added, MatchFuture future);
 static void playOut(uint8_t *match);
@@ -362,13 +368,19 @@ static DWORD WINAPI runSearch(LPVOID parameter) {
 	ReleaseSRWLockExclusive(&lock);
 	freeze_hold();
 	match_delete(paused);
+	for (size_t i = 0; i < MatchSearchMaxCheckpoints; ++i) {
+		if (checkpoints[i]) {
+			match_delete(checkpoints[i]);
+			checkpoints[i] = NULL;
+		}
+	}
 	freeze_release();
 	paused = NULL;
 	log_message("search: ended, %ld futures tried", tried);
 	return 0;
 }
 
-// Plays a copy of the paused match to the time, then tries each shout there on copies of that.
+// Plays a copy of the latest checkpoint to the time, then tries each shout there on copies of that.
 static void tryTick(void *context, const size_t index) {
 	(void)context;
 	if (cancelled) {
@@ -376,7 +388,7 @@ static void tryTick(void *context, const size_t index) {
 	}
 	const uint32_t tick = ticks[index];
 	freeze_hold();
-	uint8_t *atTick = match_copy(paused);
+	uint8_t *atTick = match_copy(findCheckpoint(tick));
 	MatchPrediction before = {0};
 	if (atTick) {
 		match_run(atTick, (int32_t)tick);
@@ -386,6 +398,7 @@ static void tryTick(void *context, const size_t index) {
 	if (!atTick) {
 		return;
 	}
+	const bool kept = keepCheckpoint(atTick, tick);
 	for (unsigned i = 0; i < ShoutCount && !cancelled; ++i) {
 		const uint32_t code = (uint32_t)ShoutEncourage << i;
 		freeze_hold();
@@ -396,9 +409,34 @@ static void tryTick(void *context, const size_t index) {
 			InterlockedIncrement(&tried);
 		}
 	}
-	freeze_hold();
-	match_delete(atTick);
-	freeze_release();
+	if (!kept) {
+		freeze_hold();
+		match_delete(atTick);
+		freeze_release();
+	}
+}
+
+// The latest match played no further than `tick`: a checkpoint, or the paused match.
+static uint8_t *findCheckpoint(const uint32_t tick) {
+	uint8_t *match = NULL;
+	AcquireSRWLockShared(&lock);
+	for (size_t i = (tick - firstTick) / MatchSearchCheckpointTicks; i > 0 && !match; --i) {
+		match = checkpoints[i];
+	}
+	ReleaseSRWLockShared(&lock);
+	return match ? match : paused;
+}
+
+// Keeps the match at `tick`, which is only copied from now on, if that is a checkpoint's time.
+static bool keepCheckpoint(uint8_t *match, const uint32_t tick) {
+	const uint32_t offset = tick - firstTick;
+	if (!offset || offset % MatchSearchCheckpointTicks) {
+		return false; // the paused match serves for the first
+	}
+	AcquireSRWLockExclusive(&lock);
+	checkpoints[offset / MatchSearchCheckpointTicks] = match;
+	ReleaseSRWLockExclusive(&lock);
+	return true;
 }
 
 // Gives the talk in a copy of the paused match.

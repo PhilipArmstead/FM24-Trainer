@@ -147,7 +147,20 @@ TEST(table_reads_lines) {
 	ASSERT_BOOL_EQ(at != NULL && table_readLine(at, line, sizeof line) == NULL, true);
 }
 
+// Decides whether a poll refills the list.
+TEST(table_compares_lists_without_their_state_lines) {
+	const char *list = "ok: 1 of 9 tried\n\n2 60 Encourage\n";
+	ASSERT_BOOL_EQ(table_hasSameList(list, "ok: 2 of 9 tried\n\n2 60 Encourage\n"), true);
+	ASSERT_BOOL_EQ(table_hasSameList(list, "ok: 1 of 9 tried\n\n4 60 Calm Down\n"), false);
+	ASSERT_BOOL_EQ(table_hasSameList(list, ""), false);
+	ASSERT_BOOL_EQ(table_hasSameList("ok: searching", ""), true); // nothing listed yet
+}
+
 void tableTest_register(void) {
+	test_run(
+		"table compares lists without their state lines",
+		test_table_compares_lists_without_their_state_lines
+	);
 	test_run("table splits futures", test_table_splits_futures);
 	test_run("table finds a future's details", test_table_finds_a_futures_details);
 	test_run("table splits talks", test_table_splits_talks);

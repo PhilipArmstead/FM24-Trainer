@@ -21,14 +21,18 @@ enum {
 	HumanClubCapacity = 16,
 };
 
-// One pass: the buffers are allocated before the game is paused, as its threads may hold the heap.
+// One pass: the players are found and the buffers allocated before the game is paused, as finding
+// them takes long and its threads may hold the heap.
 typedef struct Pass {
 	PeopleIndex people;
-	uint32_t *current; // the human clubs' players found, sorted (room for people.count)
+	uint32_t clubs[HumanClubCapacity];
+	size_t clubCount;
+	Person *members; // the human clubs' players, sorted by ID (room for people.count)
+	size_t memberCount;
+	uint32_t *current; // those still there once the game was paused (room for memberCount)
 	size_t currentCount;
 	uint32_t *leavers; // room for trackedCount
-	size_t leaverCount;
-	size_t clubCount;
+	size_t resetCount;
 } Pass;
 
 // The players given the values, sorted; only the pass touches it, and passes run one at a time.
@@ -37,18 +41,20 @@ static size_t trackedCount;
 static HANDLE stopEvent;
 static HANDLE timer;
 
-static bool runPass(Pass *pass);
+static bool runPass(Pass *pass, bool insist);
+static void findMembers(Pass *pass);
 static void applyPass(void *context);
+static bool isAtHumanClub(const Pass *pass, const uint8_t *person);
+static uint8_t *findPlayer(const uint8_t *person, uint32_t uniqueId);
 static void setValues(uint8_t *player, int16_t points, uint8_t tier);
 static bool isAmong(const uint32_t *ids, size_t count, uint32_t id);
-static int comparePeople(const void *a, const void *b);
 static void stopTimer(void);
 static DWORD WINAPI runTimer(LPVOID parameter);
 
 size_t cheatExperience_enable(char *error, const size_t size) {
 	stopTimer();
 	Pass pass = {0};
-	if (!runPass(&pass)) {
+	if (!runPass(&pass, true)) {
 		(void)snprintf(
 			error, size, "cannot read or pause the game; load a save, keep it idle and try again"
 		);
@@ -79,60 +85,94 @@ void cheatExperience_disable(void) {
 }
 
 // Gives the human clubs' players the values and resets the players who have left; false if the
-// game couldn't be paused or memory ran out (the list then stays as it was).
-static bool runPass(Pass *pass) {
+// game couldn't be paused or memory ran out (the list then stays as it was). Retries a busy game
+// only if `insist`.
+static bool runPass(Pass *pass, const bool insist) {
 	if (!database_loadPeople(&pass->people)) {
 		return false;
 	}
-	pass->current = malloc((pass->people.count + 1) * sizeof *pass->current);
+	pass->members = malloc((pass->people.count + 1) * sizeof *pass->members);
+	if (pass->members) {
+		findMembers(pass);
+	}
+	pass->current = malloc((pass->memberCount + 1) * sizeof *pass->current);
 	pass->leavers = malloc((trackedCount + 1) * sizeof *pass->leavers);
-	const bool ok = pass->current && pass->leavers && freeze_run(applyPass, pass) == FreezeOk;
+	const bool ok = pass->members && pass->current && pass->leavers &&
+									(insist ? freeze_run : freeze_tryRun)(applyPass, pass) == FreezeOk;
 	if (ok) {
 		free(tracked);
 		tracked = pass->current;
 		trackedCount = pass->currentCount;
 		pass->current = NULL;
-		if (pass->leaverCount) {
+		if (pass->resetCount) {
 			log_message(
-				"max match experience: %zu players left human clubs and were reset", pass->leaverCount
+				"max match experience: %zu players left human clubs and were reset", pass->resetCount
 			);
 		}
 	}
+	free(pass->members);
 	free(pass->current);
 	free(pass->leavers);
 	database_freePeople(&pass->people);
 	return ok;
 }
 
+// Runs beside the game's threads, so applyPass checks what it finds.
+static void findMembers(Pass *pass) {
+	pass->clubCount = database_findHumanClubIds(pass->clubs, HumanClubCapacity);
+	for (size_t i = 0; i < pass->people.count; ++i) {
+		const Person *person = &pass->people.people[i];
+		if (isAtHumanClub(pass, person->address) && database_findPlayerRecord(person->address)) {
+			pass->members[pass->memberCount++] = *person;
+		}
+	}
+}
+
 // Runs while the game's threads are paused: no heap or log calls.
 static void applyPass(void *context) {
 	Pass *pass = context;
-	uint32_t clubs[HumanClubCapacity];
-	pass->clubCount = database_findHumanClubIds(clubs, HumanClubCapacity);
-	for (size_t i = 0; i < pass->people.count; ++i) {
-		const uint8_t *person = pass->people.people[i].address;
-		const uint8_t *club = database_findPersonClub(person);
-		uint32_t clubId = 0;
-		uint8_t *player = NULL;
-		if (club && memory_readU32(club, ClubUniqueId, &clubId) &&
-				isAmong(clubs, pass->clubCount, clubId) && (player = database_findPlayerRecord(person))) {
+	for (size_t i = 0; i < pass->memberCount; ++i) {
+		const Person *member = &pass->members[i];
+		uint8_t *player =
+			isAtHumanClub(pass, member->address) ? findPlayer(member->address, member->uniqueId) : NULL;
+		if (player) {
 			setValues(player, MatchExperienceHigh, AbilityCapTierHigh);
-			pass->current[pass->currentCount++] = pass->people.people[i].uniqueId;
+			pass->current[pass->currentCount++] = member->uniqueId;
 		}
 	}
-	pass->leaverCount = matchExperience_findLeavers(
+	const size_t leaverCount = matchExperience_findLeavers(
 		tracked, trackedCount, pass->current, pass->currentCount, pass->leavers
 	);
-	for (size_t i = 0; i < pass->leaverCount; ++i) {
-		const Person key = {pass->leavers[i], NULL};
-		const Person *found =
-			bsearch(&key, pass->people.people, pass->people.count, sizeof key, comparePeople);
+	if (leaverCount) {
+		// findMembers may have misread a changing game: make sure of the clubs before any reset.
+		pass->clubCount = database_findHumanClubIds(pass->clubs, HumanClubCapacity);
+	}
+	for (size_t i = 0; i < leaverCount; ++i) {
+		const uint8_t *person = database_findPerson(&pass->people, pass->leavers[i]);
 		// A player no longer in the database (retired, deleted) has nothing to reset.
-		uint8_t *player = found ? database_findPlayerRecord(found->address) : NULL;
+		uint8_t *player =
+			person && !isAtHumanClub(pass, person) ? findPlayer(person, pass->leavers[i]) : NULL;
 		if (player) {
 			setValues(player, MatchExperienceLow, AbilityCapTierLow);
+			++pass->resetCount;
 		}
 	}
+}
+
+static bool isAtHumanClub(const Pass *pass, const uint8_t *person) {
+	const uint8_t *club = database_findPersonClub(person);
+	uint32_t id = 0;
+	return club && memory_readU32(club, ClubUniqueId, &id) &&
+				 isAmong(pass->clubs, pass->clubCount, id);
+}
+
+// The player record of the person at an address read before the pause, or NULL if it no longer
+// holds him.
+static uint8_t *findPlayer(const uint8_t *person, const uint32_t uniqueId) {
+	uint32_t id = 0;
+	return memory_readU32(person, PersonUniqueId, &id) && id == uniqueId
+					 ? database_findPlayerRecord(person)
+					 : NULL;
 }
 
 static void setValues(uint8_t *player, const int16_t points, const uint8_t tier) {
@@ -148,12 +188,6 @@ static bool isAmong(const uint32_t *ids, const size_t count, const uint32_t id) 
 		}
 	}
 	return false;
-}
-
-static int comparePeople(const void *a, const void *b) {
-	const uint32_t left = ((const Person *)a)->uniqueId;
-	const uint32_t right = ((const Person *)b)->uniqueId;
-	return (left > right) - (left < right);
 }
 
 static void stopTimer(void) {
@@ -175,10 +209,10 @@ static DWORD WINAPI runTimer(LPVOID parameter) {
 	(void)parameter;
 	while (WaitForSingleObject(stopEvent, MatchExperienceIntervalMs) == WAIT_TIMEOUT) {
 		if (freeze_isBusy()) {
-			continue; // waiting to freeze would stall every replay thread of a running search
+			continue; // the pass would be for nothing
 		}
 		Pass pass = {0};
-		(void)runPass(&pass);
+		(void)runPass(&pass, false);
 	}
 	return 0;
 }

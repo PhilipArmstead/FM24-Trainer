@@ -60,9 +60,11 @@ enum MatchGoal {
 };
 
 enum MatchSearch {
-	MatchSearchStep = 60,        // ticks between candidate shout times: 15 seconds
-	MatchSearchCoarsest = 64,    // steps between the first pass's times: 16 minutes
-	MatchSearchMaxTicks = 512,   // candidate times: over two hours at 15 seconds
+	MatchSearchStep = 60,      // ticks between candidate shout times: 15 seconds
+	MatchSearchCoarsest = 64,  // steps between the first pass's times: 16 minutes
+	MatchSearchMaxTicks = 512, // candidate times: over two hours at 15 seconds
+	MatchSearchCheckpointTicks = MatchSearchStep * MatchSearchCoarsest,
+	MatchSearchMaxCheckpoints = ShoutMaxTick / MatchSearchCheckpointTicks + 1,
 	MatchSearchMaxShown = 200,   // futures a poll lists
 	MatchSearchLineLength = 512, // a team talk's statement is up to about 200 bytes
 	MatchSearchTimeLength = 16,

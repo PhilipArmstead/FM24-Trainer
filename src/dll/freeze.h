@@ -16,6 +16,10 @@
 // lock half-way), runs `work(context)` on a new thread and resumes them all afterwards.
 FreezeResult freeze_run(FreezeWorkFn work, void *context);
 
+// The same for work that can wait for another time: gives up at once (FreezeNotPaused, unlogged)
+// if a freeze or a replay is under way or a thread is busy, rather than stall the game retrying.
+FreezeResult freeze_tryRun(FreezeWorkFn work, void *context);
+
 // Keeps freezes out (they wait) while the caller runs game code that never blocks in the kernel,
 // such as a match replay, which a freeze could never pause.
 void freeze_hold(void);

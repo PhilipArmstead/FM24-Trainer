@@ -18,16 +18,26 @@
 // One freeze at a time: two would each pause the other's worker.
 static SRWLOCK freezeLock = SRWLOCK_INIT;
 
-static FreezeResult runFrozen(FreezeWorkFn work, void *context);
-static FreezeResult runPaused(FreezeWork *request, DWORD workerId);
-static bool pauseAll(FreezePaused *paused, DWORD worker);
-static bool pauseAtSafePoint(HANDLE thread);
+static FreezeResult runFrozen(FreezeWorkFn work, void *context, int attempts);
+static FreezeResult runPaused(FreezeWork *request, DWORD workerId, int attempts);
+static bool openAll(FreezePaused *paused, DWORD worker);
+static bool pauseAll(FreezePaused *paused, int attempts);
+static bool pauseAtSafePoint(HANDLE thread, int attempts);
 static void resumeAll(FreezePaused *paused);
 static DWORD WINAPI runWork(LPVOID parameter);
 
 FreezeResult freeze_run(const FreezeWorkFn work, void *context) {
 	AcquireSRWLockExclusive(&freezeLock);
-	const FreezeResult result = runFrozen(work, context);
+	const FreezeResult result = runFrozen(work, context, FreezePauseAttempts);
+	ReleaseSRWLockExclusive(&freezeLock);
+	return result;
+}
+
+FreezeResult freeze_tryRun(const FreezeWorkFn work, void *context) {
+	if (!TryAcquireSRWLockExclusive(&freezeLock)) {
+		return FreezeNotPaused;
+	}
+	const FreezeResult result = runFrozen(work, context, FreezeTryAttempts);
 	ReleaseSRWLockExclusive(&freezeLock);
 	return result;
 }
@@ -48,7 +58,7 @@ bool freeze_isBusy(void) {
 	return false;
 }
 
-static FreezeResult runFrozen(const FreezeWorkFn work, void *context) {
+static FreezeResult runFrozen(const FreezeWorkFn work, void *context, const int attempts) {
 	FreezeWork request = {
 		.work = work,
 		.context = context,
@@ -64,7 +74,7 @@ static FreezeResult runFrozen(const FreezeWorkFn work, void *context) {
 		// Starting and ending a thread takes the loader lock, which a paused thread may hold: the
 		// worker must be up before the pause, and end after it.
 		WaitForSingleObject(request.answered, INFINITE);
-		result = runPaused(&request, workerId);
+		result = runPaused(&request, workerId, attempts);
 		WaitForSingleObject(worker, INFINITE);
 		CloseHandle(worker);
 	} else {
@@ -81,28 +91,33 @@ static FreezeResult runFrozen(const FreezeWorkFn work, void *context) {
 
 // Has the worker, which is up, do the work with the other threads paused, or nothing if they can't
 // be; either way it then ends.
-static FreezeResult runPaused(FreezeWork *request, const DWORD workerId) {
+static FreezeResult runPaused(FreezeWork *request, const DWORD workerId, const int attempts) {
 	FreezePaused paused = {0};
-	if (!pauseAll(&paused, workerId)) {
+	// Nothing is logged while threads are paused: one may hold the log's lock.
+	if (!openAll(&paused, workerId) || !pauseAll(&paused, attempts)) {
+		const DWORD stuck = paused.stuck;
 		resumeAll(&paused);
 		request->work = NULL;
 		SetEvent(request->start);
+		if (stuck && attempts > FreezeTryAttempts) {
+			log_message("freeze: thread %lu never paused at a safe point", stuck);
+		}
 		return FreezeNotPaused;
 	}
-	FreezeResult result = FreezeOk;
 	SetEvent(request->start);
-	if (WaitForSingleObject(request->answered, FreezeWatchdogMs) != WAIT_OBJECT_0) {
-		log_message("freeze: the work outlasted %d ms; resuming the game's threads", FreezeWatchdogMs);
-		result = FreezeTimedOut;
-	}
+	const bool answered = WaitForSingleObject(request->answered, FreezeWatchdogMs) == WAIT_OBJECT_0;
 	resumeAll(&paused);
-	return result;
+	if (!answered) {
+		log_message("freeze: the work outlasted %d ms; resumed the game's threads", FreezeWatchdogMs);
+	}
+	return answered ? FreezeOk : FreezeTimedOut;
 }
 
-// Pauses every thread of the process except the caller and `worker`.
+// Opens every thread of the process except the caller and `worker`. Apart from pauseAll, as this
+// allocates and a paused thread may hold the heap.
 // shortcut: one snapshot; a thread the game starts meanwhile keeps running. Take a second snapshot
 // if that ever matters (an idle game starts none).
-static bool pauseAll(FreezePaused *paused, const DWORD worker) {
+static bool openAll(FreezePaused *paused, const DWORD worker) {
 	HANDLE snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPTHREAD, 0);
 	if (snapshot == INVALID_HANDLE_VALUE) {
 		log_message("freeze: cannot list threads (Windows error %lu)", GetLastError());
@@ -124,8 +139,8 @@ static bool pauseAll(FreezePaused *paused, const DWORD worker) {
 		if (!thread) {
 			continue; // already exited
 		}
-		if (paused->count == paused->capacity) {
-			const size_t grown = paused->capacity ? paused->capacity * 2 : 64;
+		if (paused->opened == paused->capacity) {
+			const size_t grown = paused->capacity ? paused->capacity * 2 : 256;
 			HANDLE *threads = realloc(paused->threads, grown * sizeof *threads);
 			if (!threads) {
 				CloseHandle(thread);
@@ -135,22 +150,28 @@ static bool pauseAll(FreezePaused *paused, const DWORD worker) {
 			paused->threads = threads;
 			paused->capacity = grown;
 		}
-		if (!pauseAtSafePoint(thread)) {
-			log_message("freeze: thread %lu never paused at a safe point", entry.th32ThreadID);
-			CloseHandle(thread);
-			ok = false;
-			break;
-		}
-		paused->threads[paused->count++] = thread;
+		paused->threads[paused->opened++] = thread;
 	}
 	CloseHandle(snapshot);
 	return ok;
 }
 
+// Pauses the opened threads; no heap or log calls.
+static bool pauseAll(FreezePaused *paused, const int attempts) {
+	for (; paused->count < paused->opened; ++paused->count) {
+		HANDLE thread = paused->threads[paused->count];
+		if (!pauseAtSafePoint(thread, attempts)) {
+			paused->stuck = GetThreadId(thread);
+			return false;
+		}
+	}
+	return true;
+}
+
 // Suspends `thread` once it sits right after a syscall instruction, i.e. blocked in the kernel
 // rather than part-way through game or heap code. False if it never does.
-static bool pauseAtSafePoint(HANDLE thread) {
-	for (int attempt = 0; attempt < FreezePauseAttempts; ++attempt) {
+static bool pauseAtSafePoint(HANDLE thread, const int attempts) {
+	for (int attempt = 0; attempt < attempts; ++attempt) {
 		if (SuspendThread(thread) == (DWORD)-1) {
 			return GetLastError() == ERROR_ACCESS_DENIED; // the thread is ending, so has no code to run
 		}
@@ -170,9 +191,12 @@ static bool pauseAtSafePoint(HANDLE thread) {
 	return false;
 }
 
+// Closes the opened threads too.
 static void resumeAll(FreezePaused *paused) {
 	for (size_t i = 0; i < paused->count; ++i) {
 		ResumeThread(paused->threads[i]);
+	}
+	for (size_t i = 0; i < paused->opened; ++i) {
 		CloseHandle(paused->threads[i]);
 	}
 	free(paused->threads);

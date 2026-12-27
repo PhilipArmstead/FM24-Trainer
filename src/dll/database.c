@@ -27,18 +27,21 @@ bool database_loadPeople(PeopleIndex *index) {
 	if (!readPeopleRange(&start, &end)) {
 		return false;
 	}
-	index->people = malloc((size_t)(end - start) * sizeof(Person));
-	if (!index->people) {
+	const size_t listed = (size_t)(end - start);
+	uint8_t **addresses = malloc(listed * sizeof *addresses);
+	index->people = malloc(listed * sizeof(Person));
+	if (!addresses || !index->people || !memory_read(start, addresses, listed * sizeof *addresses)) {
+		free(addresses);
+		database_freePeople(index);
 		return false;
 	}
-	for (uint8_t **entry = start; entry < end; ++entry) {
-		uint8_t *person = NULL;
+	for (size_t i = 0; i < listed; ++i) {
 		uint32_t uniqueId = 0;
-		if (memory_readPointer(entry, 0, &person) &&
-				memory_readU32(person, PersonUniqueId, &uniqueId)) {
-			index->people[index->count++] = (Person){uniqueId, person};
+		if (memory_readU32(addresses[i], PersonUniqueId, &uniqueId)) {
+			index->people[index->count++] = (Person){uniqueId, addresses[i]};
 		}
 	}
+	free(addresses);
 	qsort(index->people, index->count, sizeof(Person), comparePeople);
 	return true;
 }

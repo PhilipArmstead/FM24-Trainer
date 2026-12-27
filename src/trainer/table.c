@@ -24,6 +24,10 @@ const char *table_readLine(const char *text, char *line, const size_t size) {
 	return text + length;
 }
 
+bool table_hasSameList(const char *a, const char *b) {
+	return strcmp(a + strcspn(a, "\r\n"), b + strcspn(b, "\r\n")) == 0;
+}
+
 bool table_splitFuture(char *text, const char **cells) {
 	static const char *const separators[] = {
 		": ", ", yellow cards ", ", red cards ", ", injured off "};

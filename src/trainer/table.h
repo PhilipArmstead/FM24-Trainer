@@ -15,6 +15,9 @@
 // where it ends, or NULL if there is none.
 const char *table_readLine(const char *text, char *line, size_t size);
 
+// Whether two poll results list the same futures: all but their first lines, the state, is equal.
+bool table_hasSameList(const char *a, const char *b);
+
 // Splits the text of a shout search line (see matchSearch_parseFuture) in place into
 // TableFutureColumns cells; false if it is malformed.
 bool table_splitFuture(char *text, const char **cells);

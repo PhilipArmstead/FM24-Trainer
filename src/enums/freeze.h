@@ -12,6 +12,7 @@ typedef enum FreezeResult {
 
 enum FreezeLimit {
 	FreezePauseAttempts = 500, // per thread, a millisecond apart
+	FreezeTryAttempts = 5,     // the same for freeze_tryRun
 	FreezeWatchdogMs = 60000,
 	FreezeSyscallLength = 2, // 0F 05
 };

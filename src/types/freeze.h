@@ -9,11 +9,13 @@
 
 typedef void (*FreezeWorkFn)(void *context);
 
-// The threads freeze_run has paused.
+// The threads to pause: all opened before any is paused.
 typedef struct FreezePaused {
 	HANDLE *threads;
-	size_t count;
+	size_t opened;
+	size_t count; // the first ones, paused so far
 	size_t capacity;
+	DWORD stuck; // the thread that never paused at a safe point, 0 if none
 } FreezePaused;
 
 typedef struct FreezeWork {
