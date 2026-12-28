@@ -5,6 +5,7 @@
 #include "common/buffer.h"
 #include "common/match_search.h"
 #include "common/training_schedule.h"
+#include "common/vacancy.h"
 #include "defines/window.h"
 #include "enums/match.h"
 #include "enums/protocol.h"
@@ -66,6 +67,9 @@ static LPARAM detailed = WindowNoFuture; // the item data of the future whose de
 static uint32_t applyShout;
 static uint32_t applyTick;
 static char applyReply[ProtocolResultLength];
+// The same as talksText for the vacancies (the button is disabled).
+static ByteBuffer vacanciesText;
+static bool vacanciesTextComplete;
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void handleCommand(HWND window, int control, int code);
@@ -108,6 +112,9 @@ static void endSearching(HWND window);
 static void startApply(HWND window);
 static DWORD WINAPI runApply(LPVOID parameter);
 static void showApplied(HWND window);
+static void startVacancies(HWND window);
+static DWORD WINAPI runVacancies(LPVOID parameter);
+static void showVacancies(HWND window);
 static void showStatus(HWND window, const char *utf8);
 static const char *skipOk(const char *reply);
 
@@ -213,6 +220,7 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WindowSearchStarted: showSearchStarted(window); return 0;
 		case WindowSearchPolled: showPoll(window); return 0;
 		case WindowShoutApplied: showApplied(window); return 0;
+		case WindowVacanciesDone: showVacancies(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -229,6 +237,7 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowClubTab:
 		case WindowTrainingTab:
 		case WindowMatchTab:
+		case WindowManagerTab:
 		case WindowHelpTab:
 			layout_showPage(window, (WindowPage)(control - WindowClubTab + WindowPageClub));
 			break;
@@ -245,6 +254,7 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowGoalCardsCheckbox:
 		case WindowGoalOpponentCheckbox: filterFutures(window); break;
 		case WindowApplyButton: startApply(window); break;
+		case WindowVacanciesButton: startVacancies(window); break;
 		default: break;
 	}
 }
@@ -836,6 +846,49 @@ static DWORD WINAPI runApply(LPVOID parameter) {
 static void showApplied(HWND window) {
 	showStatus(window, applyReply);
 	EnableWindow(GetDlgItem(window, WindowApplyButton), TRUE);
+}
+
+static void startVacancies(HWND window) {
+	EnableWindow(GetDlgItem(window, WindowVacanciesButton), FALSE);
+	layout_setStatus(window, L"Checking the vacancies; keep the game idle...");
+	HANDLE thread = CreateThread(NULL, 0, runVacancies, window, 0, NULL);
+	if (!thread) {
+		layout_setStatus(window, L"error: cannot start the check");
+		EnableWindow(GetDlgItem(window, WindowVacanciesButton), TRUE);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runVacancies(LPVOID parameter) {
+	ByteBuffer out = {0};
+	vacanciesTextComplete = client_listVacancies(&out);
+	vacanciesText = out;
+	(void)PostMessageW(parameter, WindowVacanciesDone, 0, 0);
+	return 0;
+}
+
+// Shows the result line as the status and, unless it is an error, the vacancies after it.
+static void showVacancies(HWND window) {
+	char line[VacancyLineLength];
+	const char *at = table_readLine(buffer_getString(&vacanciesText), line, sizeof line);
+	const bool complete = vacanciesTextComplete && at;
+	showStatus(window, complete ? line : "error: out of memory");
+	if (complete && client_hasSucceeded(line)) {
+		HWND list = GetDlgItem(window, WindowVacanciesList);
+		int row = 0;
+		SendMessageW(list, WM_SETREDRAW, FALSE, 0);
+		while ((at = table_readLine(at, line, sizeof line))) {
+			const char *cells[TableVacancyColumns];
+			if (table_splitVacancy(line, cells)) {
+				table_setRow(list, row++, cells, TableVacancyColumns, 0);
+			}
+		}
+		table_truncate(list, row);
+		SendMessageW(list, WM_SETREDRAW, TRUE, 0);
+	}
+	buffer_free(&vacanciesText);
+	EnableWindow(GetDlgItem(window, WindowVacanciesButton), TRUE);
 }
 
 // Shows a UTF-8 result line as the status.

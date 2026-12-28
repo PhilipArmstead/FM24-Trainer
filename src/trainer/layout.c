@@ -4,6 +4,7 @@
 
 #include "defines/window.h"
 
+#include <limits.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <uxtheme.h>
@@ -12,9 +13,9 @@
 
 
 static const wchar_t helpText[] =
-	L"Load a save and keep the game idle (not processing) before you use Club or Training. The "
-	L"trainer loads its DLL into fm.exe the first time you use it. If something fails, click the red "
-	L"message at the bottom of the window to open the log.\r\n\r\n"
+	L"Load a save and keep the game idle (not processing) before you use Club, Training or Manager. "
+	L"The trainer loads its DLL into fm.exe the first time you use it. If something fails, click the "
+	L"red message at the bottom of the window to open the log.\r\n\r\n"
 	L"PERFECT YOUTH INTAKE\r\n"
 	L"While it is ticked, every club a human manages gets the most youth intake players the game "
 	L"allows, all of the best quality tier, with PA 170-200, the best CA for it, the best "
@@ -68,7 +69,17 @@ static const wchar_t helpText[] =
 	L"Pick a row to see that match's statistics, goals, assists, cards and injuries beside the "
 	L"list.\r\n"
 	L"Pick a shout and click Apply (the match still paused): the trainer gives that shout at that "
-	L"exact time. A change made after the search started (yours or the AI's) makes the list stale.";
+	L"exact time. A change made after the search started (yours or the AI's) makes the list stale."
+	L"\r\n\r\n";
+// The rest of it: a string literal can't be longer than 4095 characters.
+static const wchar_t helpTextEnd[] =
+	L"CHECK VACANCIES\r\n"
+	L"Lists every manager's job in the Job Centre that nobody holds, at clubs and nations, and "
+	L"whether it would accept you, by the game's own rules. It never applies for you. Your score "
+	L"must be higher than the score to beat: a club's fifth-best listed candidate or its own "
+	L"minimum, or a nation's best candidate. Maybe means the club hasn't listed its candidates "
+	L"yet: check again in a few days. Yes at a club puts you on its shortlist, which it offers the "
+	L"job to from the top down. The score to beat can change until the job is filled.";
 
 #define BUTTON_STYLE (BS_OWNERDRAW | WS_TABSTOP)
 #define CHECKBOX_STYLE (BS_AUTOCHECKBOX | WS_TABSTOP)
@@ -103,6 +114,14 @@ static const WindowControlSpec controls[] = {
 		WindowFontText,
 		WindowLookTab,
 		{12, 104, 146, 40}},
+	{WindowManagerTab,
+		WindowPageAll,
+		L"BUTTON",
+		L"Manager",
+		BUTTON_STYLE,
+		WindowFontText,
+		WindowLookTab,
+		{12, 148, 146, 40}},
 	{WindowHelpTab,
 		WindowPageAll,
 		L"BUTTON",
@@ -374,6 +393,47 @@ static const WindowControlSpec controls[] = {
 		{-676, -34, 260, 34}},
 
 	{WindowLabel,
+		WindowPageManager,
+		L"STATIC",
+		L"Manager",
+		LABEL_STYLE,
+		WindowFontTitle,
+		WindowLookPlain,
+		TITLE_PLACE},
+	{WindowLabel,
+		WindowPageManager,
+		L"STATIC",
+		L"Which vacant manager's jobs would accept you. Keep the game idle while this runs.",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookMuted,
+		HINT_PLACE},
+	{WindowVacanciesButton,
+		WindowPageManager,
+		L"BUTTON",
+		L"Check vacancies",
+		BUTTON_STYLE,
+		WindowFontStrong,
+		WindowLookPrimary,
+		{-170, 28, 170, 34}},
+	{WindowVacanciesList,
+		WindowPageManager,
+		WC_LISTVIEWW,
+		L"Vacancies",
+		TABLE_STYLE,
+		WindowFontText,
+		WindowLookFramed,
+		{0, 92, 0, -30}},
+	{WindowLabel,
+		WindowPageManager,
+		L"STATIC",
+		L"The score to beat can change until the job is filled.",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookMuted,
+		{0, -20, 0, 20}},
+
+	{WindowLabel,
 		WindowPageHelp,
 		L"STATIC",
 		L"Help",
@@ -431,6 +491,14 @@ static const WindowColumn detailColumns[TableDetailColumns] = {
 	{L"Away", 0},
 };
 
+static const WindowColumn vacancyColumns[TableVacancyColumns] = {
+	{L"Team", 24},
+	{L"Accepts you", 11},
+	{L"Your score", 11},
+	{L"Score to beat", 12},
+	{L"Why", 0},
+};
+
 // Kept for the process's life, as are the controls (in the order of `controls`).
 static HFONT fonts[WindowFontCount];
 static HWND handles[sizeof controls / sizeof controls[0]];
@@ -441,6 +509,7 @@ static const WindowColumn *getColumns(const int id, int *count) {
 	switch (id) {
 		case WindowTalksList: *count = TableTalkColumns; return talkColumns;
 		case WindowDetailsList: *count = TableDetailColumns; return detailColumns;
+		case WindowVacanciesList: *count = TableVacancyColumns; return vacancyColumns;
 		default: *count = TableFutureColumns; return futureColumns;
 	}
 }
@@ -522,6 +591,7 @@ void layout_createControls(HWND window) {
 	setUpTable(GetDlgItem(window, WindowTalksList), WindowTalksList);
 	setUpTable(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
 	setUpTable(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
+	setUpTable(GetDlgItem(window, WindowVacanciesList), WindowVacanciesList);
 	SendDlgItemMessageW(window, WindowSonsBox, EM_LIMITTEXT, 2, 0); // digits
 	SendDlgItemMessageW(
 		window,
@@ -530,6 +600,10 @@ void layout_createControls(HWND window) {
 		EC_LEFTMARGIN | EC_RIGHTMARGIN,
 		MAKELPARAM(WindowHelpMargin, WindowHelpMargin)
 	);
+	SendDlgItemMessageW(window, WindowHelpBox, EM_SETSEL, INT_MAX, INT_MAX); // the end
+	SendDlgItemMessageW(window, WindowHelpBox, EM_REPLACESEL, FALSE, (LPARAM)helpTextEnd);
+	SendDlgItemMessageW(window, WindowHelpBox, EM_SETSEL, 0, 0);
+	SendDlgItemMessageW(window, WindowHelpBox, EM_SCROLLCARET, 0, 0);
 	layout_showPage(window, WindowPageClub);
 }
 
@@ -575,6 +649,7 @@ void layout_placeControls(HWND window) {
 	placeColumns(GetDlgItem(window, WindowTalksList), WindowTalksList);
 	placeColumns(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
 	placeColumns(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
+	placeColumns(GetDlgItem(window, WindowVacanciesList), WindowVacanciesList);
 	// The children too: a narrower label does not wrap its text again by itself.
 	RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }

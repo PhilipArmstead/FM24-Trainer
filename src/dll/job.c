@@ -53,6 +53,7 @@ bool job_parse(char *text, Job *job) {
 static bool hasRequiredKeys(const Job *job) {
 	switch (job->command) {
 		case JobTrainingTalks:
+		case JobVacancies:
 		case JobScheduleTeams: return job->output[0] != 0;
 		case JobPerfectIntake:
 		case JobMatchExperience: return job->enabled != JobSwitchUnset;
@@ -112,6 +113,7 @@ static JobCommand parseCommand(const char *value) {
 		{"search_poll", JobSearchPoll},
 		{"search_stop", JobSearchStop},
 		{"make_sons", JobMakeSons},
+		{"vacancies", JobVacancies},
 	};
 	for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
 		if (strcmp(value, commands[i].name) == 0) {

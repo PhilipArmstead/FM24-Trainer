@@ -87,6 +87,10 @@ bool client_listScheduleTeams(ByteBuffer *out) {
 	return submitWithOutput("schedule_teams", L"teams", ClientScheduleTeamsTimeoutMs, out);
 }
 
+bool client_listVacancies(ByteBuffer *out) {
+	return submitWithOutput("vacancies", L"vacancies", ClientVacanciesTimeoutMs, out);
+}
+
 void client_copySchedule(const uint32_t team, char *reply, const size_t size) {
 	char job[ClientErrorLength];
 	(void)snprintf(job, sizeof job, "command=schedule_copy\nteam=%u\n", (unsigned)team);

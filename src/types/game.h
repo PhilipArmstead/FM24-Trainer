@@ -163,3 +163,49 @@ typedef void (*StringReleaseFn)(uint8_t **string);
 typedef uint8_t *(*TeamTalkCreateFn)(uint8_t *change);
 typedef uint8_t *(*TeamTalkEntryCreateFn)(void);
 typedef void (*TeamTalkEntryAppendFn)(uint8_t *talk, uint8_t *entry);
+
+// Job applications (RvaJobDecide to RvaNationalBlocked).
+typedef bool (*JobDecideFn)(
+	uint8_t *managers,
+	uint8_t *team,
+	uint8_t *application,
+	int scoreToBeat,
+	int wageLimit,
+	int *score
+);
+typedef bool (*CanApplyFn)(uint8_t *team, uint8_t *human);
+typedef int (*ClubScoreFn)(uint8_t *human, uint8_t *team);
+typedef int (*ClubJobFn)(uint8_t *club, uint64_t job, uint8_t *team);
+typedef int (*ContractWageFn)(uint8_t *contract, uint64_t one, uint8_t *team);
+typedef int (*NationalScoreFn)(
+	uint8_t *scoring,
+	uint8_t *manager,
+	uint8_t *team,
+	uint64_t job,
+	int64_t strictness
+);
+typedef uint8_t *(*BestCandidateFn)(
+	uint8_t *pools,
+	uint8_t *team,
+	uint64_t job,
+	void *excluded,
+	int64_t strictness
+);
+typedef bool (*TeamTakesHumansFn)(
+	uint8_t *team,
+	int64_t one1,
+	int64_t one2,
+	int64_t zero1,
+	int64_t one3,
+	int64_t zero2,
+	int64_t zero3,
+	int64_t zero4
+);
+typedef bool (*NationTakesHumansFn)(uint8_t *team);
+typedef bool (*NationalBlockedFn)(
+	uint8_t *blocks,
+	uint8_t *federation,
+	uint8_t *person,
+	uint8_t *team
+);
+typedef uint8_t (*ObjectByteFn)(uint8_t *object); // a virtual getter

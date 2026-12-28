@@ -49,6 +49,11 @@ void client_makeSons(uint32_t sons, char *reply, size_t size);
 // trainingSchedule_formatTeamLine). Returns false only if memory runs out.
 bool client_listScheduleTeams(ByteBuffer *out);
 
+// Lists the manager vacancies and whether each would accept the manager, injecting the DLL if
+// needed. `out` gets the result line and, if the DLL wrote one, a blank line and the list (lines of
+// vacancy_formatLine). Returns false only if memory runs out.
+bool client_listVacancies(ByteBuffer *out);
+
 // Copies the team's (TeamIndex) current training week onto the rest of its season, injecting the
 // DLL if needed; the result line goes to `reply`.
 void client_copySchedule(uint32_t team, char *reply, size_t size);

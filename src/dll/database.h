@@ -38,6 +38,9 @@ size_t database_findHumanTeams(uint8_t **teams, size_t capacity);
 // The club's name; returns false if it cannot be read.
 bool database_getClubName(const uint8_t *club, char *out, size_t size);
 
+// The nation's name; returns false if it cannot be read.
+bool database_getNationName(const uint8_t *nation, char *out, size_t size);
+
 // The club `person` is under contract with (contract -> team -> club), or NULL.
 uint8_t *database_findPersonClub(const uint8_t *person);
 

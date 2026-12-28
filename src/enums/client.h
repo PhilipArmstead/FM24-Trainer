@@ -11,6 +11,7 @@ enum ClientLimit {
 	ClientIntakeTimeoutMs = 2 * 60 * 1000,       // pausing the game's threads and patching it
 	ClientExperienceTimeoutMs = 2 * 60 * 1000,   // pausing the game's threads for the first pass
 	ClientSonsTimeoutMs = 2 * 60 * 1000,         // pausing the game's threads
+	ClientVacanciesTimeoutMs = 2 * 60 * 1000,    // pausing the game's threads
 	ClientScheduleTeamsTimeoutMs = 30 * 1000,    // reading the human clubs' teams
 	ClientScheduleCopyTimeoutMs = 2 * 60 * 1000, // pausing the game, then waiting for it to store
 	ClientPredictTimeoutMs = 2 * 60 * 1000,      // replaying a whole match: a few seconds

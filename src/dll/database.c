@@ -119,6 +119,11 @@ bool database_getClubName(const uint8_t *club, char *out, const size_t size) {
 	return memory_readPointer(club, ClubName, &string) && readString(string, out, size);
 }
 
+bool database_getNationName(const uint8_t *nation, char *out, const size_t size) {
+	uint8_t *string = NULL;
+	return memory_readPointer(nation, NationName, &string) && readString(string, out, size);
+}
+
 uint8_t *database_findPersonClub(const uint8_t *person) {
 	uint8_t *contract = NULL;
 	uint8_t *team = NULL;

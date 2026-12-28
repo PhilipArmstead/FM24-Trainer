@@ -30,8 +30,8 @@ PowerShell 7. CLANG64 has no clang-tidy, so `tidy.ps1` uses the first one on
 # Getting started
 
 1. Start FM24, load a save and leave the game idle (not processing).
-2. Run `fm24-trainer.exe` and pick a page in the sidebar: **Club**, **Training**
-   or **Match**. **Help** says what each control does.
+2. Run `fm24-trainer.exe` and pick a page in the sidebar: **Club**,
+   **Training**, **Match** or **Manager**. **Help** says what each control does.
 
 The bar at the bottom of the window shows how the last action went. If it shows
 an error, in red, click it to open the DLL's log.
@@ -151,6 +151,27 @@ while the match is still paused: the trainer gives that shout at that exact time
 once you resume. Applying another before then replaces it. A change made after
 the search started (yours or the AI's) makes the list stale; search again. Turn
 off your assistant's in-match changes while you use it.
+
+## Manager
+
+Click **Check vacancies** to list every manager's job in the Job Centre that
+nobody holds, at clubs and nations, and whether it would accept you. The trainer
+asks the game's own rules and never applies for you. The jobs that would accept
+you come first, then those it is too early to judge, then the rest, the closest
+first. Other kinds of job aren't listed.
+
+- **Your score** comes mostly from your reputation, ability and Manager
+  aptitude, with the bonus the game gives for applying.
+- **Score to beat** is, for a club, its fifth-best listed candidate or its own
+  minimum, whichever is higher; for a nation, its best candidate.
+- **Yes** at a club puts you on its shortlist, which it offers the job to from
+  the top down.
+- **Maybe** means the club hasn't listed its candidates yet: check again in a few
+  days.
+
+The score to beat can change until the job is filled.
+
+## Debuggers
 
 Don't attach a debugger or Cheat Engine breakpoints to the game functions the DLL
 calls: the DLL refuses to run when it finds a breakpoint, and a debugger holding

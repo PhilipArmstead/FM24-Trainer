@@ -29,6 +29,10 @@ const char *table_findDetails(const char *list, uint32_t shout, uint32_t tick);
 // it is not one.
 bool table_splitDetail(char *line, const char **cells);
 
+// Splits a vacancy's line (see vacancy_formatLine) in place into TableVacancyColumns cells; false
+// if it is not one.
+bool table_splitVacancy(char *line, const char **cells);
+
 // Splits a player's line of the talk table in place into TableTalkColumns cells; false if it is
 // malformed.
 bool table_splitTalk(char *line, const char **cells);

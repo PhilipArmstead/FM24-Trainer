@@ -72,9 +72,10 @@ const char *table_findDetails(const char *list, const uint32_t shout, const uint
 	return NULL;
 }
 
-bool table_splitDetail(char *line, const char **cells) {
+// Splits a line of `columns` cells, each after a tab.
+static bool splitTabs(char *line, const char **cells, const int columns) {
 	char *at = line;
-	for (int i = 0; i < TableDetailColumns; ++i) {
+	for (int i = 0; i < columns; ++i) {
 		if (!at || *at != '\t') {
 			return false;
 		}
@@ -83,6 +84,14 @@ bool table_splitDetail(char *line, const char **cells) {
 		at = strchr(at, '\t');
 	}
 	return !at;
+}
+
+bool table_splitDetail(char *line, const char **cells) {
+	return splitTabs(line, cells, TableDetailColumns);
+}
+
+bool table_splitVacancy(char *line, const char **cells) {
+	return splitTabs(line, cells, TableVacancyColumns);
 }
 
 bool table_splitTalk(char *line, const char **cells) {

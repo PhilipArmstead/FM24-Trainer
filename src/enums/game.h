@@ -114,6 +114,20 @@ enum GameFunction {
 	RvaTeamTalkCreate = 0x1C32FA0,      // TEAM_TALK_AS_TACTIC_CHANGE ctor (change)
 	RvaTeamTalkEntryCreate = 0x1A23650, // a new PLAYER_TEAM_TALK_ENTRY, its bytes unset
 	RvaTeamTalkEntryAppend = 0x1A23D80, // (change + TeamTalkObject, entry)
+	// Applying for a manager's job (knowledge base: "FM24 Job Applications"). The decision (managers
+	// module, team, application, score to beat, wage limit, score out) changes the club's vacancy if
+	// it refuses over the wage, and only then.
+	RvaJobDecide = 0x2FCCC60,
+	RvaCanApply = 0x33F6C00,         // (team, human)
+	RvaClubJobScore = 0x3734C20,     // (human, team): without the bonus for applying
+	RvaClubMinimumScore = 0x22444D0, // (club, job code, team)
+	RvaClubWageLimit = 0x22129A0,    // (club, job code, team)
+	RvaContractWage = 0x234A420,     // (contract, 1, team)
+	RvaNationalScore = 0x4FA00A0, // (scoring module, human or candidate, team, job code, strictness)
+	RvaNationalBestCandidate = 0x37049E0, // (candidate pools, team, job code, NULL, strictness)
+	RvaTeamTakesHumans = 0x30394E0,       // (team, 1, 1, 0, 1, 0, 0, 0)
+	RvaNationTakesHumans = 0x25FE1C0,     // (team)
+	RvaNationalBlocked = 0x2CE3970,       // (blocks, federation, person, team)
 };
 
 // Game data.
@@ -131,6 +145,12 @@ enum GameData {
 	RvaSessionManager = 0x6374480,       // [p] + SessionManagerSessions -> {start, end}
 	RvaSessionVtable = 0x5604F08,        // GAME_MATCH_SESSION
 	RvaChangePool = 0x63634E8,           // [p]: the pool RvaPoolAllocate takes for change vectors
+	RvaManagersModule = 0x642EB40,       // [p]
+	RvaScoringModule = 0x642DD50,        // [p]
+	RvaCandidatePools = 0x63651D0,       // [p]
+	RvaJobCentre = 0x6433A98,            // [p] + JobCentreAdverts -> {start, end}
+	RvaHumanManagers = 0x6365118,        // [p] + HumanManagersList -> {start, end}
+	RvaGameHolder = 0x6429AD8,           // [[p] + 8] + NationalBlocks
 };
 
 // Clubs, teams and their training schedules (sub_1438F6940, sub_144EB1030, sub_144EB1FE0).
@@ -209,6 +229,51 @@ enum YouthLayout {
 	PreviewRating = 148,          // u8, 11-20 (20 = 5 stars)
 	PreviewCountLow = 149,        // u8: the count shown is low-high
 	PreviewCountHigh = 150,
+};
+
+// The Job Centre, vacancies and applications (knowledge base: "FM24 Job Applications").
+enum JobCentreLayout {
+	JobCentreAdverts = 24,  // vector<advert *>: {start, end}
+	HumanManagersList = 24, // vector<human *>: {start, end}, unemployed ones too
+	HumanPerson = 1104,     // the person in a human manager's object
+	AdvertTeam = 32,
+	AdvertJob = 60,     // u8: the job code
+	JobCodeMask = 0xFE, // the lowest bit doesn't change the job
+	JobManagerCode = 16,
+	TeamNational = 47, // u8: 0 for a club's team; for a nation's, TeamClub is its country
+	TeamDivision = 80,
+	TeamStatus = 160,
+	TeamReputation = 168, // i16
+	StatusManagerDetails = 192,
+	DetailsApplicants = 88, // vector<application *>: {start, end}
+	ApplicantScore = 8,     // i32 in an application, whose first field is the human; -1 for none yet
+	ApplicantStatus = 21,   // u8: VacancyStatus
+	ApplicantReadSize = 24, // what the decision reads of it
+	ApplicantSize = 64,     // more than an application has
+	DivisionNation = 96,
+	DivisionLevel = 244, // u8: 0 is the top
+	ClubBoard = 264,
+	ClubFinances = 336,
+	FinancesVfHasMinimum = 112, // u8 (finances)
+	ClubMinimumReputation = 5250,
+	BoardVacancies = 200, // vector<vacancy *>: {start, end}
+	ClubVacancyTeam = 40, // the vacancy starts with a vector<candidate *>, best first
+	ClubVacancyJob = 85,  // u8: the job code
+	CandidateScore = 4,   // i32
+	ContractVfKind = 136, // u8 (contract)
+	ContractKindNoWage = 5,
+	CountryUsesSecond = 185, // u8
+	CountryNation = 368,
+	NationName = 24, // string object
+	NationFederation = 264,
+	NationSecondFederation = 272, // may be NULL
+	NationalBlocks = 112,
+	NonPlayerCurrentReputation = 210, // i16, in a manager's object
+	NationalPickyReputation = 3251,   // from here on a nation may relax its search for a manager
+	// How strict it is, in the order it tries.
+	NationalStrict = 2,
+	NationalRelaxed = 1,
+	NationalAnyone = 0,
 };
 
 // Monthly development inputs in a player record (knowledge base: "FM24 Training — Attribute

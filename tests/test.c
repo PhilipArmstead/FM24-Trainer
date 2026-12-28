@@ -68,6 +68,7 @@ static void registerTests(void) {
 	youthSonsTest_register();
 	matchExperienceTest_register();
 	trainingScheduleTest_register();
+	vacancyTest_register();
 	matchPredictionTest_register();
 	matchSearchTest_register();
 	matchDetailsTest_register();
