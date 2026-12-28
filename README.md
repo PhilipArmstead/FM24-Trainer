@@ -9,6 +9,8 @@ run on any other.
 
 ## Club
 
+![The Club page](docs/club-screen.png)
+
 - **Perfect youth intake**: gives your club the biggest youth intake the game
   allows, all with PA 170–200 and the best personalities. Tick it before preview
   day, about three months before the intake.
@@ -18,6 +20,8 @@ run on any other.
   Use it between preview day and intake day, and save first: it can't be undone.
 
 ## Training
+
+![The Training page after holding training talks](docs/praise-training.png)
 
 - **Hold training talks**: gives each of your players the training talk
   predicted to get a positive reply.
@@ -40,13 +44,24 @@ run on any other.
   - Click **Apply** while still paused to have the shout given at that exact
     time. Any other change to the match, yours or the AI's, makes the list
     stale, so turn off your assistant's in-match changes.
+
+  ![The Match page with a 6-0 half-time shout picked](docs/shout.png)
+
+  ![The game at half-time, 6-0 with the same statistics](docs/shout-result.png)
+
 - **Search for a team talk**: click **Search** on the team talk screen, before
   kick-off or at half-time, to try every talk for the whole team. Talks before
   kick-off are played to half-time, those at half-time to the end. Give the one
   you pick yourself, to the whole team (**Room**) with exactly that gesture and
   statement, and change nothing else on that screen.
 
+  ![The Match page listing team talks before kick-off](docs/team-talk.png)
+
+  ![The game after the talk, 3-0 up at 18:52](docs/team-talk-result.png)
+
 ## Manager
+
+![The Manager page after checking vacancies](docs/vacancies.png)
 
 - **Check vacancies**: lists the vacant manager's jobs at clubs and nations, and
   whether each would accept you. It never applies for you.
