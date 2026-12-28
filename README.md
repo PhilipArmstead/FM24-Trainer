@@ -83,9 +83,11 @@ club's first team. Save first: only reloading undoes it.
 
 Click **Hold training talks** to talk to your players. Every player under
 contract with your club (U21 and U18 players included) gets the training talk
-the game is predicted to accept, as the quick chat on the training screen would
-hold it. The table shows each player's talk and how they replied. Players the
-game offers no talk to right now are skipped.
+predicted to get a positive reply, as the quick chat on the training screen
+would hold it. The table shows each player's talk and how they replied. Players
+the game offers no talk to right now are skipped, and so are those who would
+question or reject every talk: a questioned talk changes neither morale nor
+their relationship with you.
 
 To give a team the same training week for the rest of the season, pick it in
 the team list (opening the list loads every team with players at a club a human

@@ -19,7 +19,7 @@ typedef enum TalkGesture {
 typedef enum TalkReply {
 	TalkRejected,   // pushes back (reason 345); backing down may still end it positively
 	TalkOverused,   // pushes back as overused (reason 457)
-	TalkQuestioned, // accepts but questions it (1758/1263); its effect has not been measured
+	TalkQuestioned, // accepts but questions it (1758/1263); 3 seen live changed nothing
 	TalkPositive,
 } TalkReply;
 
@@ -38,11 +38,4 @@ enum TalkWeight {
 	TalkPraiseBonus = 25,
 	TalkOverusedPraiseBonus = 12,
 	TalkToneWeight = 2, // k for topics 1000-1106
-};
-
-// How good a plan is, worst first (trainingTalk_plan).
-enum TalkPlanRank {
-	TalkPlanNone,
-	TalkPlanQuestioned,
-	TalkPlanPositive,
 };

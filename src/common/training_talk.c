@@ -83,18 +83,9 @@ trainingTalk_evaluate(const TalkInputs *inputs, const TalkTopic topic, const Tal
 	return r;
 }
 
-static int rankPlan(const TalkPlan *plan) {
-	if (!plan->talk) {
-		return TalkPlanNone;
-	}
-	return plan->result.reply == TalkQuestioned ? TalkPlanQuestioned : TalkPlanPositive;
-}
-
 static bool isBetterPlan(const TalkPlan *candidate, const TalkPlan *best) {
-	const int a = rankPlan(candidate);
-	const int b = rankPlan(best);
-	if (a != b) {
-		return a > b;
+	if (!best->talk) {
+		return true;
 	}
 	if ((candidate->gesture == TalkNoGesture) != (best->gesture == TalkNoGesture)) {
 		return candidate->gesture == TalkNoGesture; // a gesture only adds risk
@@ -113,8 +104,7 @@ TalkPlan trainingTalk_plan(const TalkInputs *inputs) {
 				.gesture = (TalkGesture)gesture,
 				.result = trainingTalk_evaluate(inputs, (TalkTopic)topic, (TalkGesture)gesture),
 			};
-			const TalkReply reply = candidate.result.reply;
-			candidate.talk = reply == TalkPositive || reply == TalkQuestioned;
+			candidate.talk = candidate.result.reply == TalkPositive;
 			if (candidate.talk && isBetterPlan(&candidate, &best)) {
 				best = candidate;
 			}

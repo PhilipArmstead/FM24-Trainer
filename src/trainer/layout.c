@@ -37,8 +37,8 @@ static const wchar_t helpText[] =
 	L"intake day; the game makes them your sons on intake day, with your surname and nationality. "
 	L"Save first: only reloading undoes it.\r\n\r\n"
 	L"HOLD TRAINING TALKS\r\n"
-	L"Gives every player of your club the training talk the game is predicted to accept, as the "
-	L"quick chat on the training screen would.\r\n\r\n"
+	L"Gives every player of your club the training talk predicted to get a positive reply, as "
+	L"the quick chat on the training screen would. Players without one are skipped.\r\n\r\n"
 	L"COPY TO REST OF SEASON\r\n"
 	L"Pick a team (opening the list loads the human clubs' teams). Its training week of today "
 	L"replaces every later week of its season, without the week's matches: the game fits the "
@@ -257,7 +257,7 @@ static const WindowControlSpec controls[] = {
 	{WindowLabel,
 		WindowPageTraining,
 		L"STATIC",
-		L"* accepts but questions it: what this does to morale isn't known yet.",
+		L"* accepts but questions it: morale and relationship don't change.",
 		LABEL_STYLE,
 		WindowFontText,
 		WindowLookMuted,

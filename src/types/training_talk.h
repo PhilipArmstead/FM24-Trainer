@@ -29,7 +29,7 @@ typedef struct TalkResult {
 } TalkResult;
 
 typedef struct TalkPlan {
-	bool talk; // false: nothing is predicted to be accepted
+	bool talk; // false: nothing is predicted to get a positive reply
 	TalkTopic topic;
 	TalkGesture gesture;
 	TalkResult result; // the predicted reply

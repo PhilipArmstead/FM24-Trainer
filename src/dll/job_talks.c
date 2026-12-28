@@ -537,9 +537,8 @@ static bool formatTable(const TalkPlanning *planning, ByteBuffer *out) {
 	for (size_t i = 0; ok && i < planning->count; ++i) {
 		ok = appendTalker(out, &planning->talkers[i]);
 	}
-	return ok && appendLine(
-								 out, "\n* accepts but questions it: what this does to morale isn't known yet.\n"
-							 );
+	return ok &&
+				 appendLine(out, "\n* accepts but questions it: morale and relationship don't change.\n");
 }
 
 static void logInputs(const Talker *t) {

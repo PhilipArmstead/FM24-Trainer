@@ -19,9 +19,10 @@ extern const char *const talkGestureNames[TalkTopics][TalkGestures];
 
 TalkResult trainingTalk_evaluate(const TalkInputs *inputs, TalkTopic topic, TalkGesture gesture);
 
-// The best talk the game offers: a positive reply, else a questioned acceptance. A talk predicted
-// to be pushed back is never planned: backing down was predicted wrongly and dropped morale.
-// Within each, no gesture unless one changes the reply, then the widest margin.
+// The best talk the game offers that is predicted to get a positive reply. One predicted to be
+// questioned is never planned, as it changes nothing, nor one predicted to be pushed back: backing
+// down was predicted wrongly and dropped morale. No gesture unless one changes the reply, then the
+// widest margin.
 TalkPlan trainingTalk_plan(const TalkInputs *inputs);
 
 // What the player's reply line means; false for a line not seen yet.

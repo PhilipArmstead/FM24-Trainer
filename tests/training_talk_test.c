@@ -99,6 +99,15 @@ TEST(talk_plan_uses_a_gesture_only_when_it_flips_the_reply) {
 	ASSERT_INT_EQ((int)plan.result.reply, TalkPositive);
 }
 
+TEST(talk_plan_skips_a_talk_that_would_be_questioned) {
+	// Moreno accepts praise but questions it, and rejects criticism.
+	const TalkInputs moreno = makePlayer(37, 38, 7.05f, 13, 13, 11, 13, 10);
+	ASSERT_INT_EQ(
+		(int)trainingTalk_evaluate(&moreno, TalkCriticise, TalkNoGesture).reply, TalkRejected
+	);
+	ASSERT_BOOL_EQ(trainingTalk_plan(&moreno).talk, false);
+}
+
 TEST(talk_plan_is_empty_when_no_topic_is_offered) {
 	TalkInputs olsen = makePlayer(43, 32, 6.549f, 16, 11, 8, 16, 4);
 	olsen.unavailable[TalkPraise] = true;
@@ -125,6 +134,10 @@ void trainingTalkTest_register(void) {
 	test_run(
 		"talk plan uses a gesture only when it flips the reply",
 		test_talk_plan_uses_a_gesture_only_when_it_flips_the_reply
+	);
+	test_run(
+		"talk plan skips a talk that would be questioned",
+		test_talk_plan_skips_a_talk_that_would_be_questioned
 	);
 	test_run(
 		"talk plan is empty when no topic is offered", test_talk_plan_is_empty_when_no_topic_is_offered
