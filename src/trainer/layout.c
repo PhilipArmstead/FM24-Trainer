@@ -66,13 +66,14 @@ static const wchar_t helpText[] =
 	L"Better result: a better goal difference than with no shout or talk.\r\n"
 	L"No injuries, No cards: none for your side after the shout or talk.\r\n"
 	L"Opposition injury: at least one opposition player goes off injured after it.\r\n"
+	L"Opposition reds: at least one opposition player is sent off after it.\r\n"
 	L"Pick a row to see that match's statistics, goals, assists, cards and injuries beside the "
-	L"list.\r\n"
-	L"Pick a shout and click Apply (the match still paused): the trainer gives that shout at that "
-	L"exact time. A change made after the search started (yours or the AI's) makes the list stale."
-	L"\r\n\r\n";
+	L"list.\r\n";
 // The rest of it: a string literal can't be longer than 4095 characters.
 static const wchar_t helpTextEnd[] =
+	L"Pick a shout and click Apply (the match still paused): the trainer gives that shout at that "
+	L"exact time. A change made after the search started (yours or the AI's) makes the list stale."
+	L"\r\n\r\n"
 	L"CHECK VACANCIES\r\n"
 	L"Lists every manager's job in the Job Centre that nobody holds, at clubs and nations, and "
 	L"whether it would accept you, by the game's own rules. It never applies for you. Your score "
@@ -351,6 +352,14 @@ static const WindowControlSpec controls[] = {
 		WindowFontText,
 		WindowLookOnWhite,
 		{346, 108, 144, 24}},
+	{WindowGoalRedsCheckbox,
+		WindowPageMatch,
+		L"BUTTON",
+		L"Opposition reds",
+		CHECKBOX_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{498, 108, 136, 24}},
 	{WindowSearchButton,
 		WindowPageMatch,
 		L"BUTTON",

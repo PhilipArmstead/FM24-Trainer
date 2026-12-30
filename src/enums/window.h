@@ -28,6 +28,7 @@ enum WindowControl {
 	WindowGoalInjuriesCheckbox,
 	WindowGoalCardsCheckbox,
 	WindowGoalOpponentCheckbox,
+	WindowGoalRedsCheckbox,
 	WindowSearchButton,
 	WindowApplyButton,
 	WindowFuturesList,

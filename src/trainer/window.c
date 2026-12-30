@@ -252,7 +252,8 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowGoalResultCheckbox:
 		case WindowGoalInjuriesCheckbox:
 		case WindowGoalCardsCheckbox:
-		case WindowGoalOpponentCheckbox: filterFutures(window); break;
+		case WindowGoalOpponentCheckbox:
+		case WindowGoalRedsCheckbox: filterFutures(window); break;
 		case WindowApplyButton: startApply(window); break;
 		case WindowVacanciesButton: startVacancies(window); break;
 		default: break;
@@ -623,6 +624,7 @@ static uint32_t readGoals(HWND window) {
 		{WindowGoalInjuriesCheckbox, GoalNoInjuries},
 		{WindowGoalCardsCheckbox, GoalNoCards},
 		{WindowGoalOpponentCheckbox, GoalOpponentInjury},
+		{WindowGoalRedsCheckbox, GoalOpponentReds},
 	};
 	uint32_t ticked = 0;
 	for (size_t i = 0; i < sizeof goals / sizeof goals[0]; ++i) {

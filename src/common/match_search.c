@@ -33,7 +33,9 @@ bool matchSearch_meetsGoals(
 				 (!(goals & GoalNoCards) ||
 					 (own->yellowCards == ownBefore->yellowCards && own->redCards == ownBefore->redCards)) &&
 				 (!(goals & GoalOpponentInjury) ||
-					 getSide(ending, !side)->injuredOff > getSide(atShout, !side)->injuredOff);
+					 getSide(ending, !side)->injuredOff > getSide(atShout, !side)->injuredOff) &&
+				 (!(goals & GoalOpponentReds) ||
+					 getSide(ending, !side)->redCards > getSide(atShout, !side)->redCards);
 }
 
 static int compareFutures(const void *a, const void *b) {

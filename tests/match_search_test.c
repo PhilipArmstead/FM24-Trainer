@@ -35,6 +35,12 @@ TEST(search_judges_each_goal_from_the_shout_on) {
 	);
 	ending.home.injuredOff = 1;
 	ASSERT_BOOL_EQ(matchSearch_meetsGoals(GoalOpponentInjury, 1, &atShout, &ending, &baseline), true);
+	ending.away.redCards = 1; // the human side's own red doesn't count
+	ASSERT_BOOL_EQ(matchSearch_meetsGoals(GoalOpponentReds, 1, &atShout, &ending, &baseline), false);
+	ending.home.redCards = 1;
+	ASSERT_BOOL_EQ(matchSearch_meetsGoals(GoalOpponentReds, 1, &atShout, &ending, &baseline), true);
+	// Nor does one from before the shout.
+	ASSERT_BOOL_EQ(matchSearch_meetsGoals(GoalOpponentReds, 1, &ending, &ending, &baseline), false);
 	// Every goal ticked must hold.
 	ASSERT_BOOL_EQ(
 		matchSearch_meetsGoals(GoalBetterResult | GoalNoCards, 1, &atShout, &ending, &baseline), false

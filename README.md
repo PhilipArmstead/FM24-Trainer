@@ -38,8 +38,8 @@ run on any other.
 - **Search for a shout**: pause the match and click **Search** to try all eight
   team shouts at every later time and list how each match would end, best result
   first. In the first half, it looks only as far as half-time.
-  - Filter the list by better result, no injuries, no cards or an opposition
-    injury.
+  - Filter the list by better result, no injuries, no cards, an opposition
+    injury or opposition reds.
   - Pick a row to see that match's statistics and events.
   - Click **Apply** while still paused to have the shout given at that exact
     time. Any other change to the match, yours or the AI's, makes the list

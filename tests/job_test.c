@@ -98,8 +98,9 @@ TEST(job_parses_the_search_jobs) {
 	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=5\noutput=C:\\list.txt\n", &job), true);
 	ASSERT_INT_EQ((int)job.command, JobSearchPoll);
 	ASSERT_INT_EQ((int)job.goals, 5);
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=31\noutput=C:\\list.txt\n", &job), true);
 	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=0\noutput=C:\\list.txt\n", &job), true);
-	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=16\noutput=C:\\list.txt\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=32\noutput=C:\\list.txt\n", &job), false);
 	ASSERT_BOOL_EQ(parseJob("command=search_poll\noutput=C:\\list.txt\n", &job), false); // no goals
 	ASSERT_BOOL_EQ(parseJob("command=search_poll\ngoals=5\n", &job), false);             // no output
 	ASSERT_BOOL_EQ(parseJob("command=search_stop\n", &job), true);

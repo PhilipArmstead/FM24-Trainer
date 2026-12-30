@@ -56,7 +56,8 @@ enum MatchGoal {
 	GoalNoInjuries = 2,     // no player of the human side goes off injured after the shout
 	GoalNoCards = 4,        // no card for the human side after the shout
 	GoalOpponentInjury = 8, // at least one opposition player goes off injured after the shout
-	GoalAll = 15,
+	GoalOpponentReds = 16,  // at least one opposition player is sent off after the shout
+	GoalAll = 31,
 };
 
 enum MatchSearch {
