@@ -6,7 +6,7 @@
 $work = Join-Path ([IO.Path]::GetTempPath()) "fm24-trainer-pre-commit-$PID"
 try {
 	Invoke-Native 'git' @('checkout-index', '--all', "--prefix=$($work -replace '\\', '/')/")
-	& "$work\scripts\build.ps1" debug
+	& "$work\scripts\build.ps1"
 	& "$work\scripts\format.ps1" --check
 } finally {
 	Remove-Item -Recurse -Force -ErrorAction SilentlyContinue $work

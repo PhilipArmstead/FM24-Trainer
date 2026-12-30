@@ -1,39 +1,31 @@
-# Builds the DLL, embeds a stripped copy of it in the trainer, and writes
-# bin\{mode}\fm24-trainer.exe. Intermediate files go to bin\{mode}\obj\.
-# Usage: build.ps1 [relwithdebinfo|release|debug], defaulting to relwithdebinfo.
+# Builds the DLL in release mode, embeds a stripped copy of it in the trainer, and writes
+# bin\fm24-trainer.exe. Intermediate files go to bin\obj\.
 
-param([string]$Mode = 'relwithdebinfo')
+# Without CmdletBinding, PowerShell would silently ignore an argument.
+[CmdletBinding()]
+param()
 
 . "$PSScriptRoot\common.ps1"
 
-$build = Get-BuildMode $Mode 'build.ps1'
 $protocol = Get-Content -Raw (Join-Path $Root 'src\defines\protocol.h')
 $version = [regex]::Match($protocol, '#define TRAINER_VERSION L"([0-9.]+)"').Groups[1].Value
 if (-not $version) {
 	throw 'build: cannot read TRAINER_VERSION from src\defines\protocol.h'
 }
 
-$outDir = Join-Path $Root "bin\$Mode"
+$outDir = Join-Path $Root 'bin'
 $objDir = Join-Path $outDir 'obj'
 New-Item -ItemType Directory -Force $objDir | Out-Null
-$flags = @('-std=c17') + $build.Flags + "-DDEBUG=$($build.Debug)" + $Warnings + $Defines +
-	"-I$Root\src"
-$release = @()
-if ($Mode -eq 'release') {
-	$release = @('-flto', '-Wl,--gc-sections')
-}
+$flags = @('-std=c17', '-O3') + $Warnings + $Defines + "-I$Root\src"
+$release = @('-flto', '-Wl,--gc-sections')
 $common = Get-Sources @('src\common')
 
-# The DLL. Static, as fm.exe has neither libunwind nor winpthread to offer it; a release exports
+# The DLL. Static, as fm.exe has neither libunwind nor winpthread to offer it. It exports
 # nothing.
 $dllName = "fm24-trainer-$version.dll"
 $dll = Join-Path $objDir $dllName
-$dllRelease = @()
-if ($Mode -eq 'release') {
-	$dllRelease = @('-Wl,--exclude-all-symbols')
-}
 Invoke-Native 'clang' ($flags + (Get-Sources @('src\dll')) + $common +
-	@('-shared', '-static', '-o', $dll, '-lwinmm') + $release + $dllRelease)
+	@('-shared', '-static', '-o', $dll, '-lwinmm', '-Wl,--exclude-all-symbols') + $release)
 # Older versions' DLLs are never embedded again.
 Get-ChildItem -Path $objDir -Filter 'fm24-trainer-*.dll' |
 	Where-Object { $_.Name -ne $dllName } |
@@ -57,18 +49,16 @@ $exe = Join-Path $outDir 'fm24-trainer.exe'
 Invoke-Native 'clang' ($flags + (Get-Sources @('src\trainer')) + $common + $resources +
 	@('-municode', '-mwindows', '-static', '-o', $exe) + $release + $Libraries)
 
-if ($Mode -eq 'release') {
-	# What a release must hold: a DLL that exports nothing, embedded whole in the trainer.
-	$dllSections = (& llvm-objdump -h $embedded) -join "`n"
-	if ($LASTEXITCODE -ne 0 -or $dllSections -match '\.edata') {
-		throw "build: $dllName must not export symbols"
-	}
-	$exeSections = (& llvm-objdump -h $exe) -join "`n"
-	$rsrc = [regex]::Match($exeSections, '\.rsrc\s+([0-9a-fA-F]+)')
-	if ($LASTEXITCODE -ne 0 -or -not $rsrc.Success -or
-		[Convert]::ToInt64($rsrc.Groups[1].Value, 16) -lt (Get-Item $embedded).Length) {
-		throw 'build: the DLL is not embedded in fm24-trainer.exe'
-	}
+# What a release must hold: a DLL that exports nothing, embedded whole in the trainer.
+$dllSections = (& llvm-objdump -h $embedded) -join "`n"
+if ($LASTEXITCODE -ne 0 -or $dllSections -match '\.edata') {
+	throw "build: $dllName must not export symbols"
+}
+$exeSections = (& llvm-objdump -h $exe) -join "`n"
+$rsrc = [regex]::Match($exeSections, '\.rsrc\s+([0-9a-fA-F]+)')
+if ($LASTEXITCODE -ne 0 -or -not $rsrc.Success -or
+	[Convert]::ToInt64($rsrc.Groups[1].Value, 16) -lt (Get-Item $embedded).Length) {
+	throw 'build: the DLL is not embedded in fm24-trainer.exe'
 }
 
 Write-Output "built $exe (DLL version $version)"

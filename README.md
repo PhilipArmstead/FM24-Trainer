@@ -98,8 +98,8 @@ You will need to enable the git hooks by running the following:
 `git config core.hooksPath scripts/hooks`
 
 The pre-commit hook builds the app and checks its formatting. The pre-push hook
-builds the app and tests in relwithdebinfo and release mode, runs the tests and
-runs clang-tidy, on every commit the remote does not have yet.
+builds the app and tests, runs the tests and runs clang-tidy, on every commit the
+remote does not have yet.
 
 ## Versioning
 
@@ -113,13 +113,12 @@ until the game exits. Old versions can be deleted from
 
 ## Building
 
-These accept a mode of `relwithdebinfo` (the default), `release` or `debug`, and
-write to **./bin/{mode}/**.
+These build in release mode and write to **./bin/**.
 
-- `.\scripts\build.ps1 debug` builds the app. A release build also checks that
-  the DLL exports nothing and is embedded in the trainer.
-- `.\scripts\test-build.ps1 debug` builds the tests, which you can then run with
-  `.\bin\debug\fm24-trainer_test.exe`.
+- `.\scripts\build.ps1` builds the app, and checks that the DLL exports nothing
+  and is embedded in the trainer.
+- `.\scripts\test-build.ps1` builds the tests, which you can then run with
+  `.\bin\fm24-trainer_test.exe`.
 
 If PowerShell refuses to run scripts, run them with
 `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.

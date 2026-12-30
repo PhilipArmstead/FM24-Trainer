@@ -1,5 +1,5 @@
 # Rejects the push unless every commit the remote does not have yet builds, passes its tests and
-# passes tidy, in relwithdebinfo and release mode.
+# passes tidy.
 # Git passes the remote's name as the first argument, and one "localRef localSha remoteRef
 # remoteSha" line per ref being pushed on stdin.
 
@@ -33,11 +33,11 @@ try {
 			Invoke-Native "$env:SystemRoot\System32\tar.exe" @('-x', '-f', "$tree.tar", '-C', $tree)
 
 			Write-Output "pre-push: checking $commit"
-			foreach ($mode in 'relwithdebinfo', 'release') {
-				& "$tree\scripts\build.ps1" $mode
-				& "$tree\scripts\test-build.ps1" $mode
-				Invoke-Native "$tree\bin\$mode\fm24-trainer_test.exe" @()
-			}
+			& "$tree\scripts\build.ps1"
+			& "$tree\scripts\test-build.ps1"
+			# Commits from before the builds became release only write it to a folder in bin.
+			$tests = Get-ChildItem "$tree\bin" -Recurse -Filter 'fm24-trainer_test.exe'
+			Invoke-Native $tests.FullName @()
 			& "$tree\scripts\tidy.ps1"
 		}
 	}

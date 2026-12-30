@@ -6,6 +6,5 @@
 
 $sources = Get-Sources @('src', 'tests')
 Invoke-Native 'clang-tidy' (@('--quiet') + $sources + @(
-	'--', '-std=c17', '--target=x86_64-w64-windows-gnu', "--sysroot=$Clang64", "-I$Root\src",
-	'-DDEBUG=1'
+	'--', '-std=c17', '--target=x86_64-w64-windows-gnu', "--sysroot=$Clang64", "-I$Root\src"
 ) + $Defines)

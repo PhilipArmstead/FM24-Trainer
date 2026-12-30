@@ -25,17 +25,6 @@ $Libraries = @(
 	'-luser32', '-lgdi32', '-lcomctl32', '-luxtheme', '-lshell32', '-lole32', '-luuid', '-lwinmm'
 )
 
-# The compiler flags and DEBUG value of a build mode; exits with a usage message for an unknown one.
-function Get-BuildMode([string]$Mode, [string]$Script) {
-	switch ($Mode) {
-		'relwithdebinfo' { return @{ Flags = @('-O3', '-g'); Debug = 1 } }
-		'release' { return @{ Flags = @('-O3'); Debug = 0 } }
-		'debug' { return @{ Flags = @('-O0', '-g'); Debug = 1 } }
-	}
-	[Console]::Error.WriteLine("usage: $Script [relwithdebinfo|release|debug]")
-	exit 2
-}
-
 # Every .c file under the directories (relative to the repository root), except the excluded names.
 function Get-Sources([string[]]$Directories, [string[]]$Exclude = @()) {
 	$files = foreach ($directory in $Directories) {
