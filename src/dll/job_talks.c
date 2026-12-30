@@ -1,16 +1,19 @@
 // SPDX-FileCopyrightText: © 2026 Phil Armstead <philarmstead@mailbox.org>
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Job "training_talks": a training talk with every player under contract with the human manager's
-// club (U21 and U18 players included: their contracts are with the first team). For each it reads
-// the evaluator's inputs from the game (the base scores, the decimal training rating, the 30-day
-// topic counts, each gesture's tone, five personality values) and picks the talk with
-// trainingTalk_plan. It then holds each talk through the game's own quick chat messages, as the
-// panel sends them, and reads the player's reply from the conversation. Only the topics the game
-// offers at the time are planned (its Praise/Criticise buttons). It writes a text table.
+// Jobs "training_talks" and "form_talks". The first is a training talk with every player under
+// contract with the human manager's club (U21 and U18 players included: their contracts are with
+// the first team). For each it reads the evaluator's inputs from the game (the base scores, the
+// decimal training rating, the 30-day topic counts, each gesture's tone, five personality values)
+// and picks the talk with trainingTalk_plan. It then holds each talk through the game's own quick
+// chat messages, as the panel sends them, and reads the player's reply from the conversation. Only
+// the topics the game offers at the time are planned (its Praise/Criticise buttons). It writes a
+// text table. The second does the same for the players' recent form, with the game's own scores and
+// formTalk_plan.
 
 #include "common/buffer.h"
 #include "common/files.h"
+#include "common/form_talk.h"
 #include "common/training_talk.h"
 #include "dll/database.h"
 #include "dll/freeze.h"
@@ -19,6 +22,7 @@
 #include "dll/log.h"
 #include "dll/memory.h"
 #include "dll/poll.h"
+#include "enums/form_talk.h"
 #include "types/talks.h"
 
 #include <stdarg.h>
@@ -32,6 +36,24 @@
 
 
 static const char *const replyNames[] = {"rejected", "overused", "questions*", "positive"};
+
+static const char *const jobNames[TalkKinds] = {"training_talks", "form_talks"};
+
+// Each kind's topics and the lines that open them.
+static const int16_t topicIds[TalkKinds][TalkTopics] = {
+	{TalkTopicPraiseId, TalkTopicCriticiseId},
+	{FormTalkTopicPraiseId, FormTalkTopicCriticiseId},
+};
+static const int32_t openers[TalkKinds][TalkTopics] = {
+	{TalkLinePraise, TalkLineCriticise},
+	{FormTalkLinePraise, FormTalkLineCriticise},
+};
+// Accepted criticism, unlike accepted praise, waits for the manager's closing line. Without it the
+// game doesn't count the talk at once and still offers it.
+static const int32_t criticismClosers[TalkKinds] = {
+	TalkLineCloseCriticism,
+	FormTalkLineCloseCriticism,
+};
 
 static VoidFn senderVtable[TalkSenderSlots];
 static TalkSender sender = {.vtable = senderVtable};
@@ -70,6 +92,36 @@ static int getPersonality(uint8_t *object, const unsigned slot) {
 	return ((PersonalityGetterFn)getVirtualFunction(object, slot))(object);
 }
 
+// How often the manager has raised the topic with the player lately, and whether the game offers
+// it.
+static void readTopic(
+	const TalkPlanning *planning,
+	const Talker *talker,
+	const TalkTopic topic,
+	int *recent,
+	bool *unavailable
+) {
+	const int16_t id = topicIds[planning->kind][topic];
+	*recent = ((TalkTopicCountFn)game_getFunction(RvaTalkTopicCount))(
+		getVirtualBase(planning->manager, VbaseSlot8),
+		getVirtualBase(talker->player, VbaseSlot4),
+		id,
+		TalkOveruseDays,
+		0
+	);
+	*unavailable = !((TalkOfferedFn)game_getFunction(RvaTalkOffered))(
+		*(void **)game_getAddress(RvaInteractionManager),
+		(uint16_t)id,
+		planning->managerPerson,
+		talker->person,
+		NULL,
+		NULL,
+		NULL,
+		0,
+		0
+	);
+}
+
 static bool readInputs(const TalkPlanning *planning, Talker *talker) {
 	uint8_t *player = talker->player;
 	uint8_t *player8 = getVirtualBase(player, VbaseSlot8);
@@ -87,24 +139,9 @@ static bool readInputs(const TalkPlanning *planning, Talker *talker) {
 		planning->trainingManager, player, 0, NULL, 0, 0
 	);
 	in->trainingRating = player[PlayerTrainingRating];
-	static const int16_t topics[TalkTopics] = {TalkTopicPraiseId, TalkTopicCriticiseId};
-	const TalkTopicCountFn count = (TalkTopicCountFn)game_getFunction(RvaTalkTopicCount);
-	const TalkOfferedFn offered = (TalkOfferedFn)game_getFunction(RvaTalkOffered);
 	const TalkGestureToneFn tone = (TalkGestureToneFn)game_getFunction(RvaTalkGestureTone);
-	void *interactionManager = *(void **)game_getAddress(RvaInteractionManager);
 	for (unsigned topic = 0; topic < TalkTopics; ++topic) {
-		in->recent[topic] = count(manager8, player4, topics[topic], TalkOveruseDays, 0);
-		in->unavailable[topic] = !offered(
-			interactionManager,
-			(uint16_t)topics[topic],
-			planning->managerPerson,
-			talker->person,
-			NULL,
-			NULL,
-			NULL,
-			0,
-			0
-		);
+		readTopic(planning, talker, (TalkTopic)topic, &in->recent[topic], &in->unavailable[topic]);
 		for (unsigned gesture = 1; gesture < TalkGestures; ++gesture) {
 			// The tone is a signed byte (-10..10), so widening it keeps its sign.
 			in->tone[topic][gesture] =
@@ -119,12 +156,72 @@ static bool readInputs(const TalkPlanning *planning, Talker *talker) {
 	return true;
 }
 
+// The average of the player's last match ratings, as the evaluator takes it; 0 if he has none.
+static float readForm(uint8_t *player) {
+	uint8_t *source = NULL;
+	if (!memory_readPointer(game_getAddress(RvaPlayerStatsSource), 0, &source) || !source) {
+		return 0.0f;
+	}
+	const uint8_t *stats =
+		((PlayerStatsFn)getVirtualFunction(source, FormVfPlayerStats))(source, player, 1);
+	int8_t ratings[FormTalkRatings] = {0};
+	if (!stats || !memory_read(stats + FormRatings, ratings, sizeof ratings)) {
+		return 0.0f;
+	}
+	int sum = 0;
+	int count = 0;
+	for (size_t i = 0; i < FormTalkRatings; ++i) {
+		sum += abs(ratings[i]);
+		count += ratings[i] != 0;
+	}
+	return count ? (float)sum / (10.0f * (float)count) : 0.0f;
+}
+
+static bool readFormInputs(const TalkPlanning *planning, Talker *talker) {
+	uint8_t *player = talker->player;
+	uint8_t *player8 = getVirtualBase(player, VbaseSlot8);
+	uint8_t *manager8 = getVirtualBase(planning->manager, VbaseSlot8);
+	uint8_t *person = getVirtualBase(player8, VbaseSlot4);
+	if (!player8 || !manager8 || !person || !getVirtualBase(player, VbaseSlot4)) {
+		return false;
+	}
+	static const int tones[TalkTopics] = {FormTalkTonePraise, FormTalkToneCriticise};
+	const FormTalkScoresFn score = (FormTalkScoresFn)game_getFunction(RvaFormTalkScores);
+	FormTalkInputs *in = &talker->form;
+	in->form = readForm(player);
+	in->rated = in->form > 0.0f;
+	for (unsigned topic = 0; topic < TalkTopics; ++topic) {
+		int32_t accept = 0;
+		int32_t resist = 0;
+		in->rated =
+			in->rated && score(player, tones[topic], 1, &accept, &resist, openers[TalkKindForm][topic]);
+		in->accept[topic] = accept;
+		in->resist[topic] = resist;
+		readTopic(planning, talker, (TalkTopic)topic, &in->recent[topic], &in->unavailable[topic]);
+	}
+	in->baseAccept = ((TalkBaseFn)game_getFunction(RvaTalkBaseAccept))(player8, manager8, 1);
+	in->baseResist = ((TalkBaseFn)game_getFunction(RvaTalkBaseResist))(player8, manager8, 1);
+	in->professionalism = getPersonality(person, TalkVfProfessionalism);
+	in->controversy = getPersonality(person, TalkVfControversy);
+	in->morale = player[PlayerMorale];
+	in->moraleCeiling =
+		((MoraleClampFn)game_getFunction(RvaMoraleClamp))(player, FormTalkMaxMorale, 1);
+	return true;
+}
+
 // Runs on freeze_run's worker thread while the game's own threads are paused.
 static void planAll(void *context) {
 	const TalkPlanning *planning = context;
 	game_initThread();
 	for (size_t i = 0; i < planning->count; ++i) {
 		Talker *talker = &planning->talkers[i];
+		if (planning->kind == TalkKindForm) {
+			talker->read = readFormInputs(planning, talker);
+			if (talker->read) {
+				talker->plan = formTalk_plan(&talker->form);
+			}
+			continue;
+		}
 		talker->read = readInputs(planning, talker);
 		if (talker->read) {
 			talker->plan = trainingTalk_plan(&talker->inputs);
@@ -333,7 +430,7 @@ static TalkOutcome awaitReply(const uint8_t *conversation, Talker *talker, const
 		return TalkOutcomeReplied;
 	}
 	log_message(
-		"training_talks: no known reply from %s: conversation %p, last player line %u",
+		"talks: no known reply from %s: conversation %p, last player line %u",
 		talker->name,
 		(const void *)conversation,
 		search.heard ? talker->line : 0
@@ -341,8 +438,28 @@ static TalkOutcome awaitReply(const uint8_t *conversation, Talker *talker, const
 	return search.heard ? TalkOutcomeUnknownReply : TalkOutcomeNoReply;
 }
 
-static int16_t getTopicId(const TalkTopic topic) {
-	return topic == TalkPraise ? TalkTopicPraiseId : TalkTopicCriticiseId;
+// Whether the player has said any line after `before`.
+static bool hasSpoken(void *context) {
+	ReplySearch *search = context;
+	return hasReply(search) || search->heard;
+}
+
+// Says the closing line after accepted criticism and waits for the player's goodbye.
+static void
+closeCriticism(const TalkPlanning *planning, const Talker *talker, const uint8_t *conversation) {
+	Talker listener = *talker; // keeps the goodbye out of the talker's reply
+	ReplySearch search = {
+		.conversation = conversation,
+		.before = readLastLine(conversation).line,
+		.talker = &listener,
+		.player = getPersonReference(talker->person),
+	};
+	if (!sendLine(planning, talker, criticismClosers[planning->kind]) ||
+			!poll_waitUntil(hasSpoken, &search, TalkReplyTimeoutMs, TalkReplyPollMs)) {
+		log_message("talks: %s did not answer the closing line", talker->name);
+		return;
+	}
+	log_message("talks: %s answered the closing line with %u", talker->name, listener.line);
 }
 
 // "cehp" as the quick chat sends it when it opens on a topic: the player, the manager, no objects,
@@ -350,7 +467,7 @@ static int16_t getTopicId(const TalkTopic topic) {
 static bool startConversation(const TalkPlanning *planning, const Talker *talker) {
 	static const uint8_t noObjects[] = {0xFF, 0xFF};
 	static const uint8_t flags[] = {1, 0, 0};
-	const int16_t topic = getTopicId(talker->plan.topic);
+	const int16_t topic = topicIds[planning->kind][talker->plan.topic];
 	TalkPayload p = {0};
 	appendPayload(&p, noObjects, sizeof noObjects);
 	appendPayload(&p, &topic, sizeof topic);
@@ -367,7 +484,7 @@ static bool startConversation(const TalkPlanning *planning, const Talker *talker
 	return sendBatch(&batch);
 }
 
-// Starts the chat, greets, says the opener and ends the chat.
+// Starts the chat, greets, says the opener, closes accepted criticism and ends the chat.
 static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 	const TalkPlan *plan = &talker->plan;
 	if (!startConversation(planning, talker)) {
@@ -384,7 +501,7 @@ static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 			return TalkOutcomeFailed;
 		}
 	}
-	const int32_t opener = plan->topic == TalkPraise ? TalkLinePraise : TalkLineCriticise;
+	const int32_t opener = openers[planning->kind][plan->topic];
 	const uint8_t *before = readLastLine(conversation).line;
 	if (!sendLine(planning, talker, opener)) {
 		return TalkOutcomeFailed;
@@ -392,9 +509,12 @@ static TalkOutcome holdTalk(const TalkPlanning *planning, Talker *talker) {
 	const TalkOutcome outcome = awaitReply(conversation, talker, before);
 	const bool accepted = outcome == TalkOutcomeReplied &&
 												(talker->reply == TalkPositive || talker->reply == TalkQuestioned);
+	if (accepted && talker->reply == TalkPositive && plan->topic == TalkCriticise) {
+		closeCriticism(planning, talker, conversation);
+	}
 	const TalkPayload closing = buildParticipants(planning, talker);
 	TalkPayload ending = buildParticipants(planning, talker);
-	const int16_t topic = getTopicId(plan->topic);
+	const int16_t topic = topicIds[planning->kind][plan->topic];
 	appendPayload(&ending, &topic, sizeof topic);
 	// "crcs" (after an accepted talk only), then "econ", in one freeze.
 	TalkPostBatch batch = {.posts = {{.fourcc = FourccEnd, .payload = &ending}}, .count = 1};
@@ -488,21 +608,22 @@ static void describeOutcome(const Talker *t, char *out, const size_t size) {
 	}
 }
 
-static bool appendTalker(ByteBuffer *out, const Talker *t) {
+static bool appendTalker(ByteBuffer *out, const Talker *t, const TalkKind kind) {
 	if (!t->read) {
 		return appendLine(out, "%-30s cannot read the player's inputs\n", t->name);
 	}
 	const TalkPlan *plan = &t->plan;
+	const bool *unavailable = kind == TalkKindForm ? t->form.unavailable : t->inputs.unavailable;
+	const double rating = (double)(kind == TalkKindForm ? t->form.form : t->inputs.rating);
 	if (!plan->talk) {
-		const bool offered =
-			!t->inputs.unavailable[TalkPraise] || !t->inputs.unavailable[TalkCriticise];
+		const bool offered = !unavailable[TalkPraise] || !unavailable[TalkCriticise];
 		return appendLine(
 			out,
 			"%-30s %6.2f  %-9s %s\n",
 			t->name,
-			(double)t->inputs.rating,
+			rating,
 			"none",
-			offered ? "" : "(the game offers no training talk now)"
+			offered ? "" : "(the game offers no such talk now)"
 		);
 	}
 	char held[64];
@@ -513,7 +634,7 @@ static bool appendTalker(ByteBuffer *out, const Talker *t) {
 		out,
 		"%-30s %6.2f  %-9s %-15s %-10s %-13s %s\n",
 		t->name,
-		(double)t->inputs.rating,
+		rating,
 		plan->topic == TalkPraise ? "praise" : "criticise",
 		talkGestureNames[plan->topic][plan->gesture],
 		replyNames[plan->result.reply],
@@ -535,10 +656,32 @@ static bool formatTable(const TalkPlanning *planning, ByteBuffer *out) {
 		"Held"
 	);
 	for (size_t i = 0; ok && i < planning->count; ++i) {
-		ok = appendTalker(out, &planning->talkers[i]);
+		ok = appendTalker(out, &planning->talkers[i], planning->kind);
 	}
 	return ok &&
 				 appendLine(out, "\n* accepts but questions it: morale and relationship don't change.\n");
+}
+
+static void logFormInputs(const Talker *t) {
+	const FormTalkInputs *in = &t->form;
+	log_message(
+		"form_talks: %s: form %.2f scores %d/%d %d/%d A0 %d R0 %d Prof %d Contr %d morale %d of %d "
+		"recent %d/%d",
+		t->name,
+		(double)in->form,
+		in->accept[TalkPraise],
+		in->resist[TalkPraise],
+		in->accept[TalkCriticise],
+		in->resist[TalkCriticise],
+		in->baseAccept,
+		in->baseResist,
+		in->professionalism,
+		in->controversy,
+		in->morale,
+		in->moraleCeiling,
+		in->recent[TalkPraise],
+		in->recent[TalkCriticise]
+	);
 }
 
 static void logInputs(const Talker *t) {
@@ -579,7 +722,8 @@ static void holdAll(TalkPlanning *planning, size_t *planned, size_t *replied) {
 		t->outcome = holdTalk(planning, t);
 		*replied += t->outcome == TalkOutcomeReplied;
 		log_message(
-			"training_talks: %s: outcome %d, line %u; %.0f ms (conversation %.0f, replies %.0f)",
+			"%s: %s: outcome %d, line %u; %.0f ms (conversation %.0f, replies %.0f)",
+			jobNames[planning->kind],
 			t->name,
 			(int)t->outcome,
 			t->line,
@@ -606,7 +750,7 @@ static void runTalks(const Job *job, TalkPlanning *planning) {
 	}
 	qsort(planning->talkers, planning->count, sizeof *planning->talkers, compareTalkers);
 	for (size_t i = 0; i < planning->count; ++i) {
-		logInputs(&planning->talkers[i]);
+		(planning->kind == TalkKindForm ? logFormInputs : logInputs)(&planning->talkers[i]);
 	}
 	initSender();
 	size_t planned = 0;
@@ -617,7 +761,10 @@ static void runTalks(const Job *job, TalkPlanning *planning) {
 	const double started = poll_getMilliseconds();
 	holdAll(planning, &planned, &replied);
 	log_message(
-		"training_talks: held %zu talks in %.0f ms", planned, poll_getMilliseconds() - started
+		"%s: held %zu talks in %.0f ms",
+		jobNames[planning->kind],
+		planned,
+		poll_getMilliseconds() - started
 	);
 	if (fineTimer) {
 		timeEndPeriod(TalkTimerResolutionMs);
@@ -635,10 +782,11 @@ static void runTalks(const Job *job, TalkPlanning *planning) {
 	buffer_free(&text);
 }
 
-void job_holdTrainingTalks(const Job *job) {
+static void holdTalks(const Job *job, const TalkKind kind) {
 	uint8_t *managerTeam = NULL;
 	uint8_t *club = NULL;
 	TalkPlanning planning = {
+		.kind = kind,
 		.manager = database_findHumanManager(&managerTeam),
 		.managerPerson = database_findHumanPerson(),
 	};
@@ -656,4 +804,12 @@ void job_holdTrainingTalks(const Job *job) {
 		runTalks(job, &planning);
 	}
 	free(planning.talkers);
+}
+
+void job_holdTrainingTalks(const Job *job) {
+	holdTalks(job, TalkKindTraining);
+}
+
+void job_holdFormTalks(const Job *job) {
+	holdTalks(job, TalkKindForm);
 }

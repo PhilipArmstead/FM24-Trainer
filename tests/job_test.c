@@ -27,6 +27,13 @@ TEST(job_parses_a_training_talks_job) {
 	ASSERT_INT_EQ((int)job.command, JobTrainingTalks);
 }
 
+TEST(job_parses_a_form_talks_job) {
+	Job job;
+	ASSERT_BOOL_EQ(parseJob("command=form_talks\noutput=C:\\x.txt\n", &job), true);
+	ASSERT_INT_EQ((int)job.command, JobFormTalks);
+	ASSERT_BOOL_EQ(parseJob("command=form_talks\n", &job), false); // no output
+}
+
 TEST(job_parses_a_perfect_intake_job) {
 	Job job;
 	ASSERT_BOOL_EQ(parseJob("command=perfect_intake\nenabled=1\n", &job), true);
@@ -147,6 +154,7 @@ TEST(job_result_is_taken_once) {
 
 void jobTest_register(void) {
 	test_run("job parses a training talks job", test_job_parses_a_training_talks_job);
+	test_run("job parses a form talks job", test_job_parses_a_form_talks_job);
 	test_run("job parses a perfect intake job", test_job_parses_a_perfect_intake_job);
 	test_run("job parses a match experience job", test_job_parses_a_match_experience_job);
 	test_run("job parses schedule jobs", test_job_parses_schedule_jobs);

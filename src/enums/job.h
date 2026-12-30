@@ -7,6 +7,7 @@
 typedef enum JobCommand {
 	JobNone,          // no "command=" line: the job is rejected
 	JobTrainingTalks, // hold the training talk the plan picks with each player of the manager's club
+	JobFormTalks,     // praise or criticise their recent form where the plan says it helps
 	JobPerfectIntake, // turn the perfect youth intake on or off
 	JobMatchExperience, // turn the max match experience on or off
 	JobScheduleTeams,   // list the human clubs' teams whose training week can be copied

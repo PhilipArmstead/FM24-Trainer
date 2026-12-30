@@ -24,6 +24,16 @@ static const Signature signatures[] = {
 	SIGNATURE(RvaTalkTopicCount, "talk_topic_count", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
 	SIGNATURE(RvaTalkGestureTone, "talk_gesture_tone", "\x56\x57\x55\x53\x48\x83\xEC\x38\x31"),
 	SIGNATURE(RvaTalkOffered, "talk_offered", "\x55\x41\x57\x41\x56\x41\x55\x41\x54"),
+	SIGNATURE(
+		RvaFormTalkScores,
+		"form_talk_scores",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53\x48\x83\xEC\x78"
+	),
+	SIGNATURE(
+		RvaMoraleClamp,
+		"morale_clamp",
+		"\x41\x57\x41\x56\x41\x55\x41\x54\x56\x57\x55\x53\x48\x83\xEC\x38"
+	),
 	SIGNATURE(RvaMessageCreate, "message_create", "\x56\x57\x55\x53\x48\x83\xEC\x48\x44"),
 	SIGNATURE_THUNK(RvaMessagePost, "message_post", "\x56\x48\x83\xEC\x30\x48\x89\xCE\x48"),
 	SIGNATURE(RvaMessageDestroy, "message_destroy", "\x56\x48\x83\xEC\x20\x48\x89\xCE\x48"),

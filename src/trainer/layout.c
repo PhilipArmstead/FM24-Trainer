@@ -39,6 +39,10 @@ static const wchar_t helpText[] =
 	L"HOLD TRAINING TALKS\r\n"
 	L"Gives every player of your club the training talk predicted to get a positive reply, as "
 	L"the quick chat on the training screen would. Players without one are skipped.\r\n\r\n"
+	L"HOLD FORM TALKS\r\n"
+	L"Praises the recent form of every player predicted to accept it, and criticises those who would "
+	L"accept that instead and gain morale. The game allows it once a week per player, after about "
+	L"five appearances. The rating listed is the average of his last five matches.\r\n\r\n"
 	L"COPY TO REST OF SEASON\r\n"
 	L"Pick a team (opening the list loads the human clubs' teams). Its training week of today "
 	L"replaces every later week of its season, without the week's matches: the game fits the "
@@ -62,15 +66,15 @@ static const wchar_t helpText[] =
 	L"half-time, at half-time to the end. Pick a row to read the talk above the list, then give it "
 	L"yourself on the game's screen, to the whole team (Room), with exactly that gesture and "
 	L"statement. Statements with the same effect are listed once. Any other change you make on that "
-	L"screen (tactics, players, single talks) changes the match.\r\n"
+	L"screen (tactics, players, single talks) changes the match.\r\n";
+// The rest of it: a string literal can't be longer than 4095 characters.
+static const wchar_t helpTextEnd[] =
 	L"Better result: a better goal difference than with no shout or talk.\r\n"
 	L"No injuries, No cards: none for your side after the shout or talk.\r\n"
 	L"Opposition injury: at least one opposition player goes off injured after it.\r\n"
 	L"Opposition reds: at least one opposition player is sent off after it.\r\n"
 	L"Pick a row to see that match's statistics, goals, assists, cards and injuries beside the "
-	L"list.\r\n";
-// The rest of it: a string literal can't be longer than 4095 characters.
-static const wchar_t helpTextEnd[] =
+	L"list.\r\n"
 	L"Pick a shout and click Apply (the match still paused): the trainer gives that shout at that "
 	L"exact time. A change made after the search started (yours or the AI's) makes the list stale."
 	L"\r\n\r\n"
@@ -230,7 +234,7 @@ static const WindowControlSpec controls[] = {
 		LABEL_STYLE,
 		WindowFontTitle,
 		WindowLookPlain,
-		TITLE_PLACE},
+		{0, 20, -380, 32}},
 	{WindowLabel,
 		WindowPageTraining,
 		L"STATIC",
@@ -238,7 +242,15 @@ static const WindowControlSpec controls[] = {
 		LABEL_STYLE,
 		WindowFontText,
 		WindowLookMuted,
-		HINT_PLACE},
+		{0, 54, -380, 20}},
+	{WindowFormTalksButton,
+		WindowPageTraining,
+		L"BUTTON",
+		L"Hold form talks",
+		BUTTON_STYLE,
+		WindowFontText,
+		WindowLookPlain,
+		{-350, 28, 170, 34}},
 	{WindowTalksButton,
 		WindowPageTraining,
 		L"BUTTON",
@@ -250,7 +262,7 @@ static const WindowControlSpec controls[] = {
 	{WindowTalksList,
 		WindowPageTraining,
 		WC_LISTVIEWW,
-		L"Training talks",
+		L"Talks",
 		TABLE_STYLE,
 		WindowFontText,
 		WindowLookFramed,

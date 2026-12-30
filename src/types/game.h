@@ -65,6 +65,16 @@ typedef bool (*TalkOfferedFn)(
 	char zero5
 );
 typedef char (*PersonalityGetterFn)(uint8_t *person);
+typedef bool (*FormTalkScoresFn)(
+	uint8_t *player,
+	int tone,
+	int one,
+	int32_t *accept,
+	int32_t *resist,
+	int line
+);
+typedef uint8_t (*MoraleClampFn)(uint8_t *player, char morale, char one);
+typedef uint8_t *(*PlayerStatsFn)(uint8_t *source, uint8_t *player, char one);
 
 // Quick chat messages (RvaMessage*) and conversations (RvaConversationFind).
 typedef void *(*MessageCreateFn)(uint8_t *message, uint32_t fourcc, void *sender, int service);

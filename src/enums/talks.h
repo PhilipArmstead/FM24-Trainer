@@ -4,6 +4,12 @@
 #pragma once
 
 
+typedef enum TalkKind {
+	TalkKindTraining, // how the player trains
+	TalkKindForm,     // his recent match ratings
+	TalkKinds,
+} TalkKind;
+
 // What happened when a talk was held (job_talks.c).
 typedef enum TalkOutcome {
 	TalkOutcomeNone,           // not held (nothing planned)

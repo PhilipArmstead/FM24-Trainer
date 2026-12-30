@@ -31,6 +31,7 @@ enum TalkConstant {
 	// The manager's lines (the conversation's line ids, as the quick chat sends them).
 	TalkLinePraise = 1750,
 	TalkLineCriticise = 1250,
+	TalkLineCloseCriticism = 1699, // "I'm glad you understand, keep working hard to improve."
 };
 
 // The evaluator's weights (training_talk.c).

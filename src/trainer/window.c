@@ -29,8 +29,9 @@
 
 
 static const wchar_t className[] = L"Fm24TrainerWindow";
-// What runTalks hands to the window. One job runs at a time (the button is disabled meanwhile), and
-// posting WindowTalksDone orders the write before the window reads it.
+// What runTalks hands to the window. One job runs at a time (both buttons are disabled meanwhile),
+// and posting WindowTalksDone orders the write before the window reads it.
+static TalkKind talksKind;
 static ByteBuffer talksText;
 static bool talksTextComplete;
 // The same for the perfect intake switch (the checkbox is disabled meanwhile).
@@ -75,7 +76,8 @@ static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, 
 static void handleCommand(HWND window, int control, int code);
 static LRESULT handleNotification(HWND window, const NMHDR *header);
 static void openLog(HWND window);
-static void startTalks(HWND window);
+static void enableTalks(HWND window, bool enabled);
+static void startTalks(HWND window, TalkKind kind);
 static DWORD WINAPI runTalks(LPVOID parameter);
 static void showTalks(HWND window);
 static void startIntake(HWND window);
@@ -245,7 +247,8 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowIntakeCheckbox: startIntake(window); break;
 		case WindowExperienceCheckbox: startExperience(window); break;
 		case WindowSonsButton: startSons(window); break;
-		case WindowTalksButton: startTalks(window); break;
+		case WindowTalksButton: startTalks(window, TalkKindTraining); break;
+		case WindowFormTalksButton: startTalks(window, TalkKindForm); break;
 		case WindowScheduleButton: startCopy(window); break;
 		case WindowPredictButton: startPrediction(window); break;
 		case WindowSearchButton: startSearch(window); break;
@@ -314,13 +317,23 @@ static void openLog(HWND window) {
 	}
 }
 
-static void startTalks(HWND window) {
-	EnableWindow(GetDlgItem(window, WindowTalksButton), FALSE);
-	layout_setStatus(window, L"Holding training talks; keep the game idle...");
+static void enableTalks(HWND window, const bool enabled) {
+	EnableWindow(GetDlgItem(window, WindowTalksButton), enabled);
+	EnableWindow(GetDlgItem(window, WindowFormTalksButton), enabled);
+}
+
+static void startTalks(HWND window, const TalkKind kind) {
+	enableTalks(window, false);
+	talksKind = kind;
+	layout_setStatus(
+		window,
+		kind == TalkKindForm ? L"Holding form talks; keep the game idle..."
+												 : L"Holding training talks; keep the game idle..."
+	);
 	HANDLE thread = CreateThread(NULL, 0, runTalks, window, 0, NULL);
 	if (!thread) {
 		layout_setStatus(window, L"error: cannot start the talks");
-		EnableWindow(GetDlgItem(window, WindowTalksButton), TRUE);
+		enableTalks(window, true);
 		return;
 	}
 	CloseHandle(thread);
@@ -329,7 +342,8 @@ static void startTalks(HWND window) {
 // Runs the job off the window's thread, so the window keeps responding, then hands over the text.
 static DWORD WINAPI runTalks(LPVOID parameter) {
 	ByteBuffer out = {0};
-	talksTextComplete = client_holdTrainingTalks(&out);
+	talksTextComplete =
+		talksKind == TalkKindForm ? client_holdFormTalks(&out) : client_holdTrainingTalks(&out);
 	talksText = out;
 	(void)PostMessageW(parameter, WindowTalksDone, 0, 0);
 	return 0;
@@ -356,7 +370,7 @@ static void showTalks(HWND window) {
 		SendMessageW(list, WM_SETREDRAW, TRUE, 0);
 	}
 	buffer_free(&talksText);
-	EnableWindow(GetDlgItem(window, WindowTalksButton), TRUE);
+	enableTalks(window, true);
 }
 
 static void startIntake(HWND window) {

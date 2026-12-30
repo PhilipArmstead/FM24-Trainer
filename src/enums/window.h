@@ -19,6 +19,7 @@ enum WindowControl {
 	WindowSonsBox,
 	WindowSonsButton,
 	WindowTalksButton,
+	WindowFormTalksButton,
 	WindowTalksList,
 	WindowScheduleTeamCombo,
 	WindowScheduleButton,

@@ -83,6 +83,10 @@ bool client_holdTrainingTalks(ByteBuffer *out) {
 	return submitWithOutput("training_talks", L"talks", ClientTalksTimeoutMs, out);
 }
 
+bool client_holdFormTalks(ByteBuffer *out) {
+	return submitWithOutput("form_talks", L"talks", ClientTalksTimeoutMs, out);
+}
+
 bool client_listScheduleTeams(ByteBuffer *out) {
 	return submitWithOutput("schedule_teams", L"teams", ClientScheduleTeamsTimeoutMs, out);
 }

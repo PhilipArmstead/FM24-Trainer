@@ -4,6 +4,7 @@
 #pragma once
 
 #include "enums/talks.h"
+#include "types/form_talk.h"
 #include "types/game.h"
 #include "types/training_talk.h"
 
@@ -16,7 +17,8 @@ typedef struct Talker {
 	uint8_t *player; // the player record
 	uint8_t *person; // the person in the people list
 	char name[TalkerNameLength];
-	TalkInputs inputs;
+	TalkInputs inputs;   // training talks
+	FormTalkInputs form; // form talks
 	TalkPlan plan;
 	bool read; // the inputs were read
 	TalkOutcome outcome;
@@ -28,6 +30,7 @@ typedef struct Talker {
 } Talker;
 
 typedef struct TalkPlanning {
+	TalkKind kind;
 	uint8_t *manager;       // complete object
 	uint8_t *managerPerson; // in the people list
 	uint8_t *trainingManager;

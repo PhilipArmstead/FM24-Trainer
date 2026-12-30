@@ -64,6 +64,7 @@ void test_assertBoolEq(
 static void registerTests(void) {
 	// The DLL's.
 	trainingTalkTest_register();
+	formTalkTest_register();
 	perfectIntakeTest_register();
 	youthSonsTest_register();
 	matchExperienceTest_register();

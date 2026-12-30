@@ -21,20 +21,23 @@ run on any other.
 
 ## Training
 
-![The Training page after holding training talks](docs/praise-training.png)
+![The Training page after holding training talks](docs/praise-training.png?v=2)
 
 - **Hold training talks**: gives each of your players the training talk
   predicted to get a positive reply.
+- **Hold form talks**: praises the recent form of each player predicted to
+  accept it, and criticises those who would accept that instead and gain morale.
+  The game allows it once a week per player, after about five appearances.
 - **Copy to rest of season**: repeats a team's training week for the rest of its
   season, replacing the schedules already there.
 
 ## Match
 
 - **Predict ending**: shows the final score, cards and injuries of the match you
-  are watching if nothing else changes. The game replays a match exactly from its
-  kick-off and the changes made since, so the trainer plays the rest of it in the
-  background. Click any button in the trainer before kick-off, so that it records
-  the match from the start.
+  are watching if nothing else changes. The game replays a match exactly from
+  its kick-off and the changes made since, so the trainer plays the rest of it
+  in the background. Click any button in the trainer before kick-off, so that it
+  records the match from the start.
 - **Search for a shout**: pause the match and click **Search** to try all eight
   team shouts at every later time and list how each match would end, best result
   first. In the first half, it looks only as far as half-time.
@@ -68,16 +71,16 @@ run on any other.
 
 # Getting started
 
-1. Start FM24, load a save and, except on the **Match** page, leave the game idle
-   (not processing).
+1. Start FM24, load a save and, except on the **Match** page, leave the game
+   idle (not processing).
 2. Run `fm24-trainer.exe` and pick a page in the sidebar. **Help** explains each
    control in full.
 
 If the bar at the bottom of the window shows an error, in red, click it to open
 the DLL's log. The DLL and its log are in `%LOCALAPPDATA%\fm24-trainer\`.
 
-Don't attach a debugger or set Cheat Engine breakpoints on the game while you use
-the trainer: the DLL refuses to run or times out.
+Don't attach a debugger or set Cheat Engine breakpoints on the game while you
+use the trainer: the DLL refuses to run or times out.
 
 # Development
 
@@ -98,8 +101,8 @@ You will need to enable the git hooks by running the following:
 `git config core.hooksPath scripts/hooks`
 
 The pre-commit hook builds the app and checks its formatting. The pre-push hook
-builds the app and tests, runs the tests and runs clang-tidy, on every commit the
-remote does not have yet.
+builds the app and tests, runs the tests and runs clang-tidy, on every commit
+the remote does not have yet.
 
 ## Versioning
 

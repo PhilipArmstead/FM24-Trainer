@@ -26,6 +26,13 @@ static const TalkReplyRange replies[] = {
 	{1842, 1842, TalkPositive},
 	{1847, 1847, TalkRejected},
 	{17, 17, TalkRejected}, // "Perhaps we should forget about this and move on?": ends the chat
+	// Talks about form.
+	{3260, 3260, TalkPositive},
+	{3261, 3261, TalkRejected},
+	{3262, 3262, TalkOverused},
+	{3510, 3511, TalkPositive},
+	{3512, 3512, TalkRejected},
+	{3625, 3625, TalkOverused},
 };
 
 // S: how far the rating supports the talk (positive) or contradicts it (negative).

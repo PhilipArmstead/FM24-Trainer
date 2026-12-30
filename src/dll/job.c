@@ -53,6 +53,7 @@ bool job_parse(char *text, Job *job) {
 static bool hasRequiredKeys(const Job *job) {
 	switch (job->command) {
 		case JobTrainingTalks:
+		case JobFormTalks:
 		case JobVacancies:
 		case JobScheduleTeams: return job->output[0] != 0;
 		case JobPerfectIntake:
@@ -103,6 +104,7 @@ static JobCommand parseCommand(const char *value) {
 		JobCommand command;
 	} commands[] = {
 		{"training_talks", JobTrainingTalks},
+		{"form_talks", JobFormTalks},
 		{"perfect_intake", JobPerfectIntake},
 		{"match_experience", JobMatchExperience},
 		{"schedule_teams", JobScheduleTeams},

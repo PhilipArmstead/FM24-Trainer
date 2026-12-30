@@ -29,6 +29,11 @@ enum GameFunction {
 	// person, the player's person, 0, 0, NULL, 0, 0): what shows the training screen's Praise and
 	// Criticise buttons.
 	RvaTalkOffered = 0x33B0870,
+	// Form talks: the evaluator's scores for a line (player, the line's tone, 1, accept out, resist
+	// out, line), false without match ratings; and morale held to what the player's age, personality
+	// and complaints allow (player, morale, 1).
+	RvaFormTalkScores = 0x4CE6350,
+	RvaMoraleClamp = 0x217E620,
 	// Messages to the game's services, as the quick chat panel sends them: build one (message,
 	// fourcc, sender, service), write its payload to MessageOutput, post it, destroy it. The game
 	// processes posted messages in order on its own thread.
@@ -138,6 +143,7 @@ enum GameData {
 	RvaPeopleList = 0x642ED38,           // [p] + PeopleListHolder -> {start, end}
 	RvaTlsIndex = 0x638EEC0,             // fm.exe's _tls_index
 	RvaTrainingManager = 0x63651C8,      // [p]
+	RvaPlayerStatsSource = 0x642DD60,    // [p]: its FormVfPlayerStats finds a player's statistics
 	RvaRegenerationManager = 0x637C8B8,  // [p]
 	RvaArchetypeChooseSlot = 0x5AF9A28,  // REGENERATION_MANAGER vtable (0x5AF9A08) +32
 	RvaNullDate = 0x5A4C04C,             // "today" for a person's age getter
@@ -423,6 +429,10 @@ enum TalkLayout {
 	TalkVfLoyalty = 1496,
 	TalkVfProfessionalism = 1512,
 	TalkVfTemperament = 1528,
+	// Form talks.
+	FormVfPlayerStats = 536, // (source, player, 1): his statistics, or NULL
+	FormRatings = 116,       // s8[FormTalkRatings] in them: the last match ratings x10, either sign
+	PlayerMorale = 607,      // u8, 1-20, in the player record
 };
 
 // Quick chat messages and conversations.
