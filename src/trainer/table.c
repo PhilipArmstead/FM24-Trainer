@@ -94,6 +94,10 @@ bool table_splitVacancy(char *line, const char **cells) {
 	return splitTabs(line, cells, TableVacancyColumns);
 }
 
+bool table_splitDeal(char *line, const char **cells) {
+	return splitTabs(line, cells, TableDealColumns);
+}
+
 bool table_splitTalk(char *line, const char **cells) {
 	// The widths of the columns between the name and the last one, with the spaces after them.
 	static const size_t widths[] = {8, 10, 16, 11, 14};

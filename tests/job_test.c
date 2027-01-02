@@ -126,6 +126,21 @@ TEST(job_parses_a_make_sons_job) {
 	ASSERT_BOOL_EQ(parseJob("command=search_stop\nsons=1\n", &job), false);
 }
 
+TEST(job_parses_a_contract_deals_job) {
+	Job job;
+	ASSERT_BOOL_EQ(
+		parseJob("command=contract_deals\ncontract=1,0,7,1000,52,0,0,0,0\noutput=C:\\x.txt\n", &job),
+		true
+	);
+	ASSERT_INT_EQ((int)job.command, JobContractDeals);
+	ASSERT_INT_EQ((int)job.contract.player, 7);
+	ASSERT_BOOL_EQ(parseJob("command=contract_deals\noutput=C:\\x.txt\n", &job), false);
+	ASSERT_BOOL_EQ(parseJob("command=contract_deals\ncontract=1,0,7\noutput=C:\\x\n", &job), false);
+	ASSERT_BOOL_EQ(
+		parseJob("command=vacancies\ncontract=1,0,7,1000,52,0,0,0,0\noutput=C:\\x\n", &job), false
+	);
+}
+
 TEST(job_parses_a_vacancies_job) {
 	Job job;
 	ASSERT_BOOL_EQ(parseJob("command=vacancies\noutput=C:\\x.txt\n", &job), true);
@@ -162,6 +177,7 @@ void jobTest_register(void) {
 	test_run("job parses an inject shout job", test_job_parses_an_inject_shout_job);
 	test_run("job parses the search jobs", test_job_parses_the_search_jobs);
 	test_run("job parses a make sons job", test_job_parses_a_make_sons_job);
+	test_run("job parses a contract deals job", test_job_parses_a_contract_deals_job);
 	test_run("job parses a vacancies job", test_job_parses_a_vacancies_job);
 	test_run("job rejects malformed jobs", test_job_rejects_malformed_jobs);
 	test_run("job result is taken once", test_job_result_is_taken_once);

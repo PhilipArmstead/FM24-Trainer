@@ -33,6 +33,10 @@ bool table_splitDetail(char *line, const char **cells);
 // if it is not one.
 bool table_splitVacancy(char *line, const char **cells);
 
+// Splits a deal's line (see contract_formatDeal) in place into TableDealColumns cells; false if it
+// is not one.
+bool table_splitDeal(char *line, const char **cells);
+
 // Splits a player's line of the talk table in place into TableTalkColumns cells; false if it is
 // malformed.
 bool table_splitTalk(char *line, const char **cells);

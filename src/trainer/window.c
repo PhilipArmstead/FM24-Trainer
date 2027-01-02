@@ -3,6 +3,7 @@
 #include "trainer/window.h"
 
 #include "common/buffer.h"
+#include "common/contract.h"
 #include "common/match_search.h"
 #include "common/training_schedule.h"
 #include "common/vacancy.h"
@@ -71,6 +72,11 @@ static char applyReply[ProtocolResultLength];
 // The same as talksText for the vacancies (the button is disabled).
 static ByteBuffer vacanciesText;
 static bool vacanciesTextComplete;
+// The same for the contract deals, and what they were asked for; its player stays, as the boxes are
+// about him.
+static ContractRequest dealsRequest;
+static ByteBuffer dealsText;
+static bool dealsTextComplete;
 
 static LRESULT CALLBACK handleMessage(HWND window, UINT message, WPARAM wParam, LPARAM lParam);
 static void handleCommand(HWND window, int control, int code);
@@ -117,6 +123,9 @@ static void showApplied(HWND window);
 static void startVacancies(HWND window);
 static DWORD WINAPI runVacancies(LPVOID parameter);
 static void showVacancies(HWND window);
+static void startDeals(HWND window);
+static DWORD WINAPI runDeals(LPVOID parameter);
+static void showDeals(HWND window);
 static void showStatus(HWND window, const char *utf8);
 static const char *skipOk(const char *reply);
 
@@ -189,6 +198,7 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WM_CREATE:
 			layout_createControls(window);
 			CheckDlgButton(window, WindowGoalResultCheckbox, BST_CHECKED);
+			CheckDlgButton(window, WindowHaggleCheckbox, BST_CHECKED);
 			return 0;
 		case WM_SIZE: layout_placeControls(window); return 0;
 		// NOLINTBEGIN(performance-no-int-to-ptr): how Windows passes these messages' parameters
@@ -223,6 +233,7 @@ handleMessage(HWND window, const UINT message, const WPARAM wParam, const LPARAM
 		case WindowSearchPolled: showPoll(window); return 0;
 		case WindowShoutApplied: showApplied(window); return 0;
 		case WindowVacanciesDone: showVacancies(window); return 0;
+		case WindowDealsDone: showDeals(window); return 0;
 		case WM_DESTROY: PostQuitMessage(0); return 0;
 		default: return DefWindowProcW(window, message, wParam, lParam);
 	}
@@ -240,6 +251,7 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowTrainingTab:
 		case WindowMatchTab:
 		case WindowManagerTab:
+		case WindowContractsTab:
 		case WindowHelpTab:
 			layout_showPage(window, (WindowPage)(control - WindowClubTab + WindowPageClub));
 			break;
@@ -259,6 +271,7 @@ static void handleCommand(HWND window, const int control, const int code) {
 		case WindowGoalRedsCheckbox: filterFutures(window); break;
 		case WindowApplyButton: startApply(window); break;
 		case WindowVacanciesButton: startVacancies(window); break;
+		case WindowDealsButton: startDeals(window); break;
 		default: break;
 	}
 }
@@ -905,6 +918,80 @@ static void showVacancies(HWND window) {
 	}
 	buffer_free(&vacanciesText);
 	EnableWindow(GetDlgItem(window, WindowVacanciesButton), TRUE);
+}
+
+static void startDeals(HWND window) {
+	BOOL isNumber = FALSE;
+	const UINT fee = GetDlgItemInt(window, WindowFeeBox, &isNumber, FALSE);
+	dealsRequest.haggle = IsDlgButtonChecked(window, WindowHaggleCheckbox) == BST_CHECKED;
+	dealsRequest.release = IsDlgButtonChecked(window, WindowReleaseCheckbox) == BST_CHECKED;
+	dealsRequest.fee = isNumber && fee <= ContractMaxFee ? fee : CONTRACT_USE_ESTIMATE;
+	for (int i = 0; i < BonusCount; ++i) {
+		char text[ContractSeasonLength] = "";
+		(void)GetDlgItemTextA(window, WindowAppearancesBox + i, text, sizeof text);
+		dealsRequest.seasons[i] = contract_parseSeason(text);
+	}
+	EnableWindow(GetDlgItem(window, WindowDealsButton), FALSE);
+	layout_setStatus(window, L"Finding the cheapest deals; keep the game idle...");
+	HANDLE thread = CreateThread(NULL, 0, runDeals, window, 0, NULL);
+	if (!thread) {
+		layout_setStatus(window, L"error: cannot start the search");
+		EnableWindow(GetDlgItem(window, WindowDealsButton), TRUE);
+		return;
+	}
+	CloseHandle(thread);
+}
+
+static DWORD WINAPI runDeals(LPVOID parameter) {
+	ByteBuffer out = {0};
+	dealsTextComplete = client_listContractDeals(&dealsRequest, &out);
+	dealsText = out;
+	(void)PostMessageW(parameter, WindowDealsDone, 0, 0);
+	return 0;
+}
+
+// Fills the boxes with what the deals were found with.
+static void showDealsRequest(HWND window, const ContractRequest *request) {
+	dealsRequest.player = request->player;
+	SetDlgItemInt(window, WindowFeeBox, request->fee, FALSE);
+	EnableWindow(GetDlgItem(window, WindowFeeBox), TRUE);
+	for (int i = 0; i < BonusCount; ++i) {
+		char text[ContractSeasonLength];
+		contract_formatSeason(request->seasons[i], text);
+		SetDlgItemTextA(window, WindowAppearancesBox + i, text);
+		EnableWindow(GetDlgItem(window, WindowAppearancesBox + i), TRUE);
+	}
+}
+
+// What to do is too long for the status bar, so the page shows it. After an error the old deals go:
+// they may be another player's, or of an earlier round.
+static void showDeals(HWND window) {
+	char line[ProtocolResultLength];
+	ContractRequest request = {0};
+	const char *at = table_readLine(buffer_getString(&dealsText), line, sizeof line);
+	const bool complete = dealsTextComplete && at;
+	const bool succeeded = complete && client_hasSucceeded(line);
+	showStatus(window, succeeded ? "ok: deals found" : complete ? line : "error: out of memory");
+	wchar_t *advice = succeeded ? window_convertToDisplayText(skipOk(line)) : NULL;
+	SetDlgItemTextW(window, WindowDealsLabel, advice ? advice : WINDOW_DEALS_HINT);
+	free(advice);
+	HWND list = GetDlgItem(window, WindowDealsList);
+	int row = 0;
+	SendMessageW(list, WM_SETREDRAW, FALSE, 0);
+	at = succeeded ? table_readLine(at, line, sizeof line) : NULL;
+	if (at && contract_parseRequest(line, &request)) {
+		showDealsRequest(window, &request);
+	}
+	while (at && (at = table_readLine(at, line, sizeof line))) {
+		const char *cells[TableDealColumns];
+		if (table_splitDeal(line, cells)) {
+			table_setRow(list, row++, cells, TableDealColumns, 0);
+		}
+	}
+	table_truncate(list, row);
+	SendMessageW(list, WM_SETREDRAW, TRUE, 0);
+	buffer_free(&dealsText);
+	EnableWindow(GetDlgItem(window, WindowDealsButton), TRUE);
 }
 
 // Shows a UTF-8 result line as the status.

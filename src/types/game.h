@@ -219,3 +219,36 @@ typedef bool (*NationalBlockedFn)(
 	uint8_t *team
 );
 typedef uint8_t (*ObjectByteFn)(uint8_t *object); // a virtual getter
+
+// Contract talks (RvaContractCtor to RvaClauseLock).
+typedef void (*ContractFn)(uint8_t *contract);
+typedef void (*OfferFillFn)(const uint8_t *state, uint8_t *contract, uint8_t *person);
+typedef uint8_t (*DemandBuildFn)(
+	uint8_t *contract,
+	uint8_t *out,
+	uint8_t *state,
+	uint8_t *session,
+	uint8_t *player,
+	uint8_t *club
+);
+typedef int32_t (*OfferScoreFn)(
+	uint8_t *demand,
+	uint8_t *offer,
+	void *flags,
+	void *worst,
+	void *reasons,
+	char one,
+	void *locks
+);
+typedef void *(*ClauseAddFn)(uint8_t *contract, uint8_t type, int32_t amount, int16_t number);
+typedef bool (*ClauseAllowedFn)(
+	uint8_t *contract,
+	uint32_t type,
+	const void *nullDate,
+	const int32_t *seasonDate
+);
+typedef int32_t *(*SeasonDateFn)(uint8_t *contract, int32_t *date);
+typedef void (*PaddingCutFn)(uint8_t *state);
+typedef uint8_t (*RoundsLeftFn)(const uint8_t *state);
+typedef uint64_t (*ClauseLockFn)(uint8_t type);
+typedef uint8_t *(*PersonPlayerFn)(uint8_t *person);

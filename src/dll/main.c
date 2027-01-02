@@ -65,6 +65,7 @@ static void runJob(char *text) {
 		case JobSearchStop: job_stopSearch(&job); break;
 		case JobMakeSons: job_makeSons(&job); break;
 		case JobVacancies: job_listVacancies(&job); break;
+		case JobContractDeals: job_planContract(&job); break;
 	}
 }
 

@@ -12,6 +12,7 @@ enum WindowControl {
 	WindowTrainingTab,
 	WindowMatchTab,
 	WindowManagerTab,
+	WindowContractsTab,
 	WindowHelpTab,
 	WindowStatusLabel,
 	WindowIntakeCheckbox,
@@ -36,6 +37,17 @@ enum WindowControl {
 	WindowDetailsList,
 	WindowVacanciesButton,
 	WindowVacanciesList,
+	WindowDealsButton,
+	WindowHaggleCheckbox,
+	WindowReleaseCheckbox,
+	WindowFeeBox,
+	WindowAppearancesBox, // the boxes from here on are in ContractBonus order
+	WindowUnusedBox,
+	WindowGoalsBox,
+	WindowCleanSheetsBox,
+	WindowAssistsBox,
+	WindowDealsLabel,
+	WindowDealsList,
 	WindowHelpBox,
 };
 
@@ -45,6 +57,7 @@ typedef enum WindowPage {
 	WindowPageTraining,
 	WindowPageMatch,
 	WindowPageManager,
+	WindowPageContracts,
 	WindowPageHelp,
 } WindowPage;
 
@@ -83,6 +96,7 @@ enum WindowTable {
 	TableTalkColumns = 7,
 	TableDetailColumns = 3,
 	TableVacancyColumns = 5,
+	TableDealColumns = 8,
 	TableNameWidth = 30, // the talk table's name column (job_talks.c)
 };
 
@@ -137,4 +151,5 @@ enum WindowMessage {
 	WindowSearchPolled,  // the search's state has arrived: it is in window.c's pollText
 	WindowShoutApplied,  // the shout has been queued (or not): its result is in window.c's applyReply
 	WindowVacanciesDone, // the vacancies have arrived: they are in window.c's vacanciesText
+	WindowDealsDone,     // the contract deals have arrived: they are in window.c's dealsText
 };

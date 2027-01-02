@@ -69,6 +69,19 @@ run on any other.
 - **Check vacancies**: lists the vacant manager's jobs at clubs and nations, and
   whether each would accept you. It never applies for you.
 
+## Contracts
+
+- **Find deals**: while you are in contract talks with a player, lists the
+  cheapest contract he would sign for each length, by the game's own rules. You
+  type the offer in yourself.
+  - **Haggle over several rounds** tells you what to offer each round so that
+    his demands fall the furthest; untick it for the best deal he would sign at
+    once.
+  - **Offer release clauses** swaps wages for release clauses, never below the
+    lowest fee you'd accept.
+  - The appearances, goals and so on that bonuses are paid for start at the
+    game's own estimates, and you can change them.
+
 # Getting started
 
 1. Start FM24, load a save and, except on the **Match** page, leave the game

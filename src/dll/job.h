@@ -9,7 +9,8 @@
 // "team=<TeamIndex>", or "command=predict_match", or "command=inject_shout", "shout=<code>" and
 // "tick=<tick>", or "command=search_start", or "command=search_poll", "goals=<MatchGoal bits>" and
 // "output=<full path>", or "command=search_stop", or "command=make_sons" and "sons=<1 to 25>", or
-// "command=vacancies" and "output=<full path>", in any order.
+// "command=vacancies" and "output=<full path>", or "command=contract_deals",
+// "contract=<contract_formatRequest's>" and "output=<full path>", in any order.
 #pragma once
 
 #include "types/job.h"
@@ -40,3 +41,4 @@ void job_pollSearch(const Job *job);
 void job_stopSearch(const Job *job);
 void job_makeSons(const Job *job);
 void job_listVacancies(const Job *job);
+void job_planContract(const Job *job);

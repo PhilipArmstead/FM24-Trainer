@@ -70,6 +70,7 @@ static void registerTests(void) {
 	matchExperienceTest_register();
 	trainingScheduleTest_register();
 	vacancyTest_register();
+	contractTest_register();
 	matchPredictionTest_register();
 	matchSearchTest_register();
 	matchDetailsTest_register();

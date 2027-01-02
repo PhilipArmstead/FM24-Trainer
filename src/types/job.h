@@ -5,6 +5,7 @@
 
 #include "enums/job.h"
 #include "enums/protocol.h"
+#include "types/contract.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -25,4 +26,6 @@ typedef struct Job {
 	bool hasShout;
 	bool hasTick;
 	bool hasGoals;
+	ContractRequest contract; // contract_deals: "contract=<numbers>" (contract_formatRequest)
+	bool hasContract;
 } Job;

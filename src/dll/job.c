@@ -3,6 +3,7 @@
 
 #include "dll/job.h"
 
+#include "common/contract.h"
 #include "dll/log.h"
 #include "enums/match.h"
 #include "enums/youth_sons.h"
@@ -65,6 +66,7 @@ static bool hasRequiredKeys(const Job *job) {
 		case JobInjectShout: return job->hasShout && job->hasTick;
 		case JobSearchPoll: return job->hasGoals && job->output[0];
 		case JobMakeSons: return job->hasSons;
+		case JobContractDeals: return job->hasContract && job->output[0];
 		case JobNone: return false;
 	}
 	return false;
@@ -72,12 +74,13 @@ static bool hasRequiredKeys(const Job *job) {
 
 // Whether the job has the keys its command needs and none it doesn't use: a team only means
 // something to schedule_copy, a shout and a tick only to inject_shout, goals only to search_poll,
-// a number of sons only to make_sons.
+// a number of sons only to make_sons, a contract only to contract_deals.
 static bool hasRightKeys(const Job *job) {
 	return hasRequiredKeys(job) && job->hasTeam == (job->command == JobScheduleCopy) &&
 				 (job->hasShout || job->hasTick) == (job->command == JobInjectShout) &&
 				 job->hasGoals == (job->command == JobSearchPoll) &&
-				 job->hasSons == (job->command == JobMakeSons);
+				 job->hasSons == (job->command == JobMakeSons) &&
+				 job->hasContract == (job->command == JobContractDeals);
 }
 
 void job_writeResult(const char *format, ...) {
@@ -116,6 +119,7 @@ static JobCommand parseCommand(const char *value) {
 		{"search_stop", JobSearchStop},
 		{"make_sons", JobMakeSons},
 		{"vacancies", JobVacancies},
+		{"contract_deals", JobContractDeals},
 	};
 	for (size_t i = 0; i < sizeof commands / sizeof commands[0]; ++i) {
 		if (strcmp(value, commands[i].name) == 0) {
@@ -161,6 +165,10 @@ static bool parseLine(Job *job, const char *key, const char *value) {
 		job->hasSons =
 			parseU32(value, &job->sons) && job->sons >= YouthSonsMin && job->sons <= YouthSonsMax;
 		return job->hasSons;
+	}
+	if (strcmp(key, "contract") == 0) {
+		job->hasContract = contract_parseRequest(value, &job->contract);
+		return job->hasContract;
 	}
 	if (strcmp(key, "enabled") == 0) {
 		job->enabled = strcmp(value, "1") == 0   ? JobSwitchOn

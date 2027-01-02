@@ -19,6 +19,7 @@ typedef enum JobCommand {
 	JobSearchStop,      // stop the shout search
 	JobMakeSons,        // make players of the next youth intake the manager's sons
 	JobVacancies,       // list the manager vacancies and whether each would accept the manager
+	JobContractDeals,   // list the cheapest contracts the player in talks would sign
 } JobCommand;
 
 typedef enum JobSwitch {

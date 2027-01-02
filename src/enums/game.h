@@ -133,30 +133,48 @@ enum GameFunction {
 	RvaTeamTakesHumans = 0x30394E0,       // (team, 1, 1, 0, 1, 0, 0, 0)
 	RvaNationTakesHumans = 0x25FE1C0,     // (team)
 	RvaNationalBlocked = 0x2CE3970,       // (blocks, federation, person, team)
+	// Contract talks (knowledge base: "FM24 Contract Negotiations"). A contract here is a
+	// db::FULL_CONTRACT, a state the record of the talks at SessionState.
+	RvaContractCtor = 0x2171BA0, // jmp thunk: (contract)
+	RvaContractDtor = 0x2171D70, // (contract): frees what it holds, not itself
+	RvaOfferFill = 0x32749F0,    // (state, contract, person): the state's terms
+	// (contract out, 1 byte out, state, session, player, club): what he demands at the state's
+	// padding
+	RvaDemandBuild = 0x3275000,
+	RvaOfferScore =
+		0x250D200, // (demand, offer, NULL, NULL, NULL, 1, NULL): £ a week, 0 or more agrees
+	RvaClauseAdd = 0x2508840, // (contract, type, amount, number)
+	// (contract, type, null date, RvaContractSeasonDate's): whether it may be added to the others
+	RvaClauseAllowed = 0x2506E80,
+	RvaContractSeasonDate = 0x25199E0, // (contract, date out): when its league's clauses next apply
+	RvaPaddingCut = 0x2E50BE0,         // (state): takes this round's share off the padding
+	RvaRoundsLeft = 0x2E50CE0,         // (state): u8, until the padding is gone
+	RvaClauseLock = 0x235F560,         // (type): its bit in TalksLockedClauses
 };
 
 // Game data.
 enum GameData {
-	RvaConversationVtable = 0x5C8C998,   // CONVERSATION_EDIT_SESSION, what RvaConversationFind finds
-	RvaInteractionManager = 0x6376370,   // [p]: the talk-offered check's first argument
-	RvaHumanNonPlayerVtable = 0x5A6A388, // db::HUMAN_NON_PLAYER
-	RvaPeopleList = 0x642ED38,           // [p] + PeopleListHolder -> {start, end}
-	RvaTlsIndex = 0x638EEC0,             // fm.exe's _tls_index
-	RvaTrainingManager = 0x63651C8,      // [p]
-	RvaPlayerStatsSource = 0x642DD60,    // [p]: its FormVfPlayerStats finds a player's statistics
-	RvaRegenerationManager = 0x637C8B8,  // [p]
-	RvaArchetypeChooseSlot = 0x5AF9A28,  // REGENERATION_MANAGER vtable (0x5AF9A08) +32
-	RvaNullDate = 0x5A4C04C,             // "today" for a person's age getter
-	RvaCurrentDate = 0x631D5BC,          // GameDate: today
-	RvaSessionManager = 0x6374480,       // [p] + SessionManagerSessions -> {start, end}
-	RvaSessionVtable = 0x5604F08,        // GAME_MATCH_SESSION
-	RvaChangePool = 0x63634E8,           // [p]: the pool RvaPoolAllocate takes for change vectors
-	RvaManagersModule = 0x642EB40,       // [p]
-	RvaScoringModule = 0x642DD50,        // [p]
-	RvaCandidatePools = 0x63651D0,       // [p]
-	RvaJobCentre = 0x6433A98,            // [p] + JobCentreAdverts -> {start, end}
-	RvaHumanManagers = 0x6365118,        // [p] + HumanManagersList -> {start, end}
-	RvaGameHolder = 0x6429AD8,           // [[p] + 8] + NationalBlocks
+	RvaConversationVtable = 0x5C8C998,    // CONVERSATION_EDIT_SESSION, what RvaConversationFind finds
+	RvaInteractionManager = 0x6376370,    // [p]: the talk-offered check's first argument
+	RvaHumanNonPlayerVtable = 0x5A6A388,  // db::HUMAN_NON_PLAYER
+	RvaPeopleList = 0x642ED38,            // [p] + PeopleListHolder -> {start, end}
+	RvaTlsIndex = 0x638EEC0,              // fm.exe's _tls_index
+	RvaTrainingManager = 0x63651C8,       // [p]
+	RvaPlayerStatsSource = 0x642DD60,     // [p]: its FormVfPlayerStats finds a player's statistics
+	RvaRegenerationManager = 0x637C8B8,   // [p]
+	RvaArchetypeChooseSlot = 0x5AF9A28,   // REGENERATION_MANAGER vtable (0x5AF9A08) +32
+	RvaNullDate = 0x5A4C04C,              // "today" for a person's age getter
+	RvaCurrentDate = 0x631D5BC,           // GameDate: today
+	RvaSessionManager = 0x6374480,        // [p] + SessionManagerSessions -> {start, end}
+	RvaSessionVtable = 0x5604F08,         // GAME_MATCH_SESSION
+	RvaChangePool = 0x63634E8,            // [p]: the pool RvaPoolAllocate takes for change vectors
+	RvaManagersModule = 0x642EB40,        // [p]
+	RvaScoringModule = 0x642DD50,         // [p]
+	RvaCandidatePools = 0x63651D0,        // [p]
+	RvaJobCentre = 0x6433A98,             // [p] + JobCentreAdverts -> {start, end}
+	RvaHumanManagers = 0x6365118,         // [p] + HumanManagersList -> {start, end}
+	RvaGameHolder = 0x6429AD8,            // [[p] + 8] + NationalBlocks
+	RvaContractSessionVtable = 0x5C85F78, // CONTRACT_DETAILS_EDIT_SESSION
 };
 
 // Clubs, teams and their training schedules (sub_1438F6940, sub_144EB1030, sub_144EB1FE0).
@@ -280,6 +298,40 @@ enum JobCentreLayout {
 	NationalStrict = 2,
 	NationalRelaxed = 1,
 	NationalAnyone = 0,
+};
+
+// Contract talks (knowledge base: "FM24 Contract Negotiations").
+enum ContractLayout {
+	HumanSessions = 480, // in a human manager's object: vector<edit session *>: {start, end}
+	SessionPerson = 24,
+	SessionFlags = 92,   // u8
+	SessionNoCut = 0x20, // these three keep the padding as it is
+	SessionFixed = 7195, // u8[2]
+	SessionScore = 7208, // i32: the last offer's, ContractNoScore before the first
+	SessionState = 1432, // the talks as they stand
+	TalksStateSize = 1416,
+	TalksPadding = 88,         // i8: a percentage
+	TalksRounds = 133,         // u8: offers made
+	TalksPhase = 134,          // u8: TalksPhase*
+	TalksLockedClauses = 1232, // u64: RvaClauseLock bits
+	TalksLockedTerms = 1296,   // u16
+	TalksLockedEnd = 0x2,
+	TalksTeam = 1360,
+	TalksPhaseOpening = 4,
+	TalksPhaseContinues = 5,
+	TalksPhaseWarned = 6,
+	TalksPhaseWorse = 7, // he objects to a worse offer
+	TalksPhaseEnded = 8,
+	TalksPhaseAgreed = 9,
+	TalksPhaseAgreedGladly = 10,
+	PersonVfPlayer = 1704,    // player record * (person), NULL if he isn't one
+	ContractObjectSize = 256, // more than a FULL_CONTRACT has
+	ContractWage = 24,        // i32, a week
+	ContractStart = 60,       // GameDate
+	ContractEnd = 64,         // GameDate
+	ContractClauses = 96,     // vector<ContractClause>: {start, end, capacity}
+	ContractSigningFee = 152, // i32
+	ContractAgentFee = 156,   // i32
 };
 
 // Monthly development inputs in a player record (knowledge base: "FM24 Training — Attribute

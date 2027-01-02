@@ -5,6 +5,7 @@
 #pragma once
 
 #include "types/buffer.h"
+#include "types/contract.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -55,6 +56,12 @@ bool client_listScheduleTeams(ByteBuffer *out);
 // needed. `out` gets the result line and, if the DLL wrote one, a blank line and the list (lines of
 // vacancy_formatLine). Returns false only if memory runs out.
 bool client_listVacancies(ByteBuffer *out);
+
+// Lists the cheapest contracts the player in talks with the manager would sign, injecting the DLL
+// if needed. `out` gets the result line and, if the DLL wrote one, a blank line, the request with
+// its estimates filled in (contract_formatRequest) and the deals (lines of contract_formatDeal).
+// Returns false only if memory runs out.
+bool client_listContractDeals(const ContractRequest *request, ByteBuffer *out);
 
 // Copies the team's (TeamIndex) current training week onto the rest of its season, injecting the
 // DLL if needed; the result line goes to `reply`.

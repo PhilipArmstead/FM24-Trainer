@@ -4,6 +4,7 @@
 #include "trainer/client.h"
 
 #include "common/buffer.h"
+#include "common/contract.h"
 #include "common/files.h"
 #include "defines/protocol.h"
 #include "enums/client.h"
@@ -93,6 +94,14 @@ bool client_listScheduleTeams(ByteBuffer *out) {
 
 bool client_listVacancies(ByteBuffer *out) {
 	return submitWithOutput("vacancies", L"vacancies", ClientVacanciesTimeoutMs, out);
+}
+
+bool client_listContractDeals(const ContractRequest *request, ByteBuffer *out) {
+	char command[ClientErrorLength];
+	char numbers[ClientErrorLength / 2];
+	(void)contract_formatRequest(request, numbers, sizeof numbers);
+	(void)snprintf(command, sizeof command, "contract_deals\ncontract=%s", numbers);
+	return submitWithOutput(command, L"contract", ClientContractTimeoutMs, out);
 }
 
 void client_copySchedule(const uint32_t team, char *reply, const size_t size) {

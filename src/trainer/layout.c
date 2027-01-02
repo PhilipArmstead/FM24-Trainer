@@ -3,6 +3,7 @@
 #include "trainer/layout.h"
 
 #include "defines/window.h"
+#include "enums/contract.h"
 
 #include <limits.h>
 #include <stdbool.h>
@@ -84,7 +85,22 @@ static const wchar_t helpTextEnd[] =
 	L"must be higher than the score to beat: a club's fifth-best listed candidate or its own "
 	L"minimum, or a nation's best candidate. Maybe means the club hasn't listed its candidates "
 	L"yet: check again in a few days. Yes at a club puts you on its shortlist, which it offers the "
-	L"job to from the top down. The score to beat can change until the job is filled.";
+	L"job to from the top down. The score to beat can change until the job is filled.\r\n\r\n"
+	L"FIND DEALS\r\n"
+	L"Open a player's offer screen in the game (a signing or a renewal), agree his squad status and "
+	L"get his demands, then click Find deals. It lists the cheapest contract he would sign for each "
+	L"length, with 1% to spare, and fills nothing in: type the row you like into the game's screen, "
+	L"and remove every other clause, bonus, rise and signing or loyalty fee. Ignore lengths the game "
+	L"doesn't offer.\r\n"
+	L"Haggle over several rounds: his first demands are padded, and the padding shrinks with each "
+	L"offer that isn't worse than the last. Make the offer in Offer now, wait for his answer and "
+	L"click Find deals again, until it says he should sign. Keep to one length. Untick it for the "
+	L"best deal he would sign at once.\r\n"
+	L"Offer release clauses: these save the most wages. He counts a clause in full up to his value, "
+	L"which the fee box starts with; the fee offered is the one in the box.\r\n"
+	L"Each season: how often you expect to pay him each bonus. The boxes start with the game's own "
+	L"estimates, by which bonuses always cost more than they save; expect fewer matches, and the "
+	L"ones he asks for may be worth offering.";
 
 #define BUTTON_STYLE (BS_OWNERDRAW | WS_TABSTOP)
 #define CHECKBOX_STYLE (BS_AUTOCHECKBOX | WS_TABSTOP)
@@ -127,6 +143,14 @@ static const WindowControlSpec controls[] = {
 		WindowFontText,
 		WindowLookTab,
 		{12, 148, 146, 40}},
+	{WindowContractsTab,
+		WindowPageAll,
+		L"BUTTON",
+		L"Contracts",
+		BUTTON_STYLE,
+		WindowFontText,
+		WindowLookTab,
+		{12, 192, 146, 40}},
 	{WindowHelpTab,
 		WindowPageAll,
 		L"BUTTON",
@@ -455,6 +479,176 @@ static const WindowControlSpec controls[] = {
 		{0, -20, 0, 20}},
 
 	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Contracts",
+		LABEL_STYLE,
+		WindowFontTitle,
+		WindowLookPlain,
+		TITLE_PLACE},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"The cheapest contract a player would sign, by the game's own rules. You type the offer in "
+		L"yourself.",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookMuted,
+		HINT_PLACE},
+	{WindowDealsButton,
+		WindowPageContracts,
+		L"BUTTON",
+		L"Find deals",
+		BUTTON_STYLE,
+		WindowFontStrong,
+		WindowLookPrimary,
+		{-170, 28, 170, 34}},
+	{WindowHaggleCheckbox,
+		WindowPageContracts,
+		L"BUTTON",
+		L"Haggle over several rounds",
+		CHECKBOX_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{16, 104, 210, 24}},
+	{WindowReleaseCheckbox,
+		WindowPageContracts,
+		L"BUTTON",
+		L"Offer release clauses",
+		CHECKBOX_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{240, 104, 170, 24}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Lowest release fee you'd accept (£)",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{430, 107, 230, 20}},
+	{WindowFeeBox,
+		WindowPageContracts,
+		L"EDIT",
+		L"",
+		WS_TABSTOP | WS_DISABLED | ES_CENTER | ES_NUMBER,
+		WindowFontText,
+		WindowLookFramed,
+		{666, 107, 90, 20}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Each season:",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookMutedOnWhite,
+		{16, 143, 86, 20}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Appearances",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{110, 143, 84, 20}},
+	{WindowAppearancesBox,
+		WindowPageContracts,
+		L"EDIT",
+		L"",
+		WS_TABSTOP | WS_DISABLED | ES_CENTER,
+		WindowFontText,
+		WindowLookFramed,
+		{198, 143, 48, 20}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Unused on bench",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{270, 143, 112, 20}},
+	{WindowUnusedBox,
+		WindowPageContracts,
+		L"EDIT",
+		L"",
+		WS_TABSTOP | WS_DISABLED | ES_CENTER,
+		WindowFontText,
+		WindowLookFramed,
+		{386, 143, 48, 20}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Goals",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{458, 143, 40, 20}},
+	{WindowGoalsBox,
+		WindowPageContracts,
+		L"EDIT",
+		L"",
+		WS_TABSTOP | WS_DISABLED | ES_CENTER,
+		WindowFontText,
+		WindowLookFramed,
+		{502, 143, 48, 20}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Clean sheets",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{574, 143, 82, 20}},
+	{WindowCleanSheetsBox,
+		WindowPageContracts,
+		L"EDIT",
+		L"",
+		WS_TABSTOP | WS_DISABLED | ES_CENTER,
+		WindowFontText,
+		WindowLookFramed,
+		{660, 143, 48, 20}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Assists",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookOnWhite,
+		{732, 143, 48, 20}},
+	{WindowAssistsBox,
+		WindowPageContracts,
+		L"EDIT",
+		L"",
+		WS_TABSTOP | WS_DISABLED | ES_CENTER,
+		WindowFontText,
+		WindowLookFramed,
+		{784, 143, 48, 20}},
+	{WindowDealsLabel,
+		WindowPageContracts,
+		L"STATIC",
+		WINDOW_DEALS_HINT,
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookPlain,
+		{0, 190, 0, 40}},
+	{WindowDealsList,
+		WindowPageContracts,
+		WC_LISTVIEWW,
+		L"Deals",
+		TABLE_STYLE,
+		WindowFontText,
+		WindowLookFramed,
+		{0, 238, 0, -30}},
+	{WindowLabel,
+		WindowPageContracts,
+		L"STATIC",
+		L"Wages are a year, in £. Remove every other clause, bonus and rise from the offer.",
+		LABEL_STYLE,
+		WindowFontText,
+		WindowLookMuted,
+		{0, -20, 0, 20}},
+
+	{WindowLabel,
 		WindowPageHelp,
 		L"STATIC",
 		L"Help",
@@ -486,6 +680,7 @@ static const WindowPanel panels[] = {
 	{WindowPageClub, {0, 296, 0, 98}},
 	{WindowPageTraining, {0, -72, 0, 72}},
 	{WindowPageMatch, {0, 92, 0, 56}},
+	{WindowPageContracts, {0, 92, 0, 84}},
 };
 
 static const WindowColumn talkColumns[TableTalkColumns] = {
@@ -520,6 +715,17 @@ static const WindowColumn vacancyColumns[TableVacancyColumns] = {
 	{L"Why", 0},
 };
 
+static const WindowColumn dealColumns[TableDealColumns] = {
+	{L"Length", 7},
+	{L"Until", 10},
+	{L"Offer now", 8},
+	{L"Closing wage", 10},
+	{L"Agent fee", 8},
+	{L"Total cost", 8},
+	{L"Bonuses", 14},
+	{L"Release clauses", 0},
+};
+
 // Kept for the process's life, as are the controls (in the order of `controls`).
 static HFONT fonts[WindowFontCount];
 static HWND handles[sizeof controls / sizeof controls[0]];
@@ -531,6 +737,7 @@ static const WindowColumn *getColumns(const int id, int *count) {
 		case WindowTalksList: *count = TableTalkColumns; return talkColumns;
 		case WindowDetailsList: *count = TableDetailColumns; return detailColumns;
 		case WindowVacanciesList: *count = TableVacancyColumns; return vacancyColumns;
+		case WindowDealsList: *count = TableDealColumns; return dealColumns;
 		default: *count = TableFutureColumns; return futureColumns;
 	}
 }
@@ -613,6 +820,11 @@ void layout_createControls(HWND window) {
 	setUpTable(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
 	setUpTable(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
 	setUpTable(GetDlgItem(window, WindowVacanciesList), WindowVacanciesList);
+	setUpTable(GetDlgItem(window, WindowDealsList), WindowDealsList);
+	SendDlgItemMessageW(window, WindowFeeBox, EM_LIMITTEXT, ContractFeeBoxLength, 0);
+	for (int i = 0; i < BonusCount; ++i) {
+		SendDlgItemMessageW(window, WindowAppearancesBox + i, EM_LIMITTEXT, ContractSeasonBoxLength, 0);
+	}
 	SendDlgItemMessageW(window, WindowSonsBox, EM_LIMITTEXT, 2, 0); // digits
 	SendDlgItemMessageW(
 		window,
@@ -671,6 +883,7 @@ void layout_placeControls(HWND window) {
 	placeColumns(GetDlgItem(window, WindowFuturesList), WindowFuturesList);
 	placeColumns(GetDlgItem(window, WindowDetailsList), WindowDetailsList);
 	placeColumns(GetDlgItem(window, WindowVacanciesList), WindowVacanciesList);
+	placeColumns(GetDlgItem(window, WindowDealsList), WindowDealsList);
 	// The children too: a narrower label does not wrap its text again by itself.
 	RedrawWindow(window, NULL, NULL, RDW_INVALIDATE | RDW_ERASE | RDW_ALLCHILDREN);
 }
